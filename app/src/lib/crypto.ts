@@ -1,0 +1,56 @@
+import { gcm } from '@noble/ciphers/aes.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { getRandomBytes } from 'expo-crypto';
+import { fromBase64url, toBase64url } from './base64url';
+
+// Everything the server stores about where someone is gets sealed here first, with AES-256-GCM
+// and a key that only the phone and the link hold. The server keeps the result and cannot open
+// it. The format matches server/public/seal.js and test-vectors/sealed.json.
+
+export type Purpose = 'profile' | 'point';
+
+const encoder = new TextEncoder();
+const purposeBytes = (purpose: Purpose) => encoder.encode(`salama-${purpose}-v1`);
+
+export function seal(key: Uint8Array, value: unknown, purpose: Purpose, nonce: Uint8Array = getRandomBytes(12)): string {
+    if (key.length !== 32 || nonce.length !== 12) throw new Error('Wrong key or nonce size');
+    const body = gcm(key, nonce, purposeBytes(purpose)).encrypt(encoder.encode(JSON.stringify(value)));
+    const out = new Uint8Array(nonce.length + body.length);
+    out.set(nonce);
+    out.set(body, nonce.length);
+    return toBase64url(out);
+}
+
+export function hashToken(token: string): string {
+    return toBase64url(sha256(encoder.encode(token)));
+}
+
+// Made on the phone, never by the server. The write token proves to the server that a request
+// comes from this phone. The view token and the key go in the link for the contacts.
+export interface Secrets {
+    writeToken: string;
+    viewToken: string;
+    key: string;
+}
+
+export function newSecrets(): Secrets {
+    return {
+        writeToken: toBase64url(getRandomBytes(32)),
+        viewToken: toBase64url(getRandomBytes(16)),
+        key: toBase64url(getRandomBytes(32)),
+    };
+}
+
+export const keyBytes = (secrets: Secrets) => fromBase64url(secrets.key);
+
+export function viewerLink(apiUrl: string, secrets: Secrets): string {
+    return `${apiUrl}/v#${secrets.viewToken}.${secrets.key}`;
+}
+
+// Compares two strings in time that does not depend on where they first differ.
+export function sameText(a: string, b: string): boolean {
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+}

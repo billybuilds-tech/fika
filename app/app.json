@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "Salama",
+    "slug": "salama",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "tz.co.billybuilds.salama"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#D1343B",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "tz.co.billybuilds.salama",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.READ_CONTACTS"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "Salama inatuma mahali ulipo kwa watu wako wa dharura tu, pale unapowasha SOS au safari, hata skrini ikiwa imezimwa.",
+          "locationWhenInUsePermission": "Salama inaweka mahali ulipo kwenye SMS ya SOS unayowatumia watu wako wa dharura."
+        }
+      ],
+      "expo-notifications"
+    ],
+    "scheme": "salama"
+  }
+}
