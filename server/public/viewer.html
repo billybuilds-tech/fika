@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="sw">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="strict-origin">
+    <meta name="theme-color" content="#14171c">
+    <title>Salama: mahali alipo</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/static/leaflet.css">
+    <link rel="stylesheet" href="/static/viewer.css">
+    <script defer src="/static/leaflet.js"></script>
+    <script type="module" src="/static/viewer.js"></script>
+</head>
+<body>
+    <main class="viewer">
+        <header class="brand">Salama</header>
+
+        <section id="status" class="status" data-state="loading" aria-live="polite">
+            <h1 id="headline">Inafungua link...</h1>
+            <p id="detail"></p>
+            <p id="stale" class="stale" hidden></p>
+        </section>
+
+        <div id="map" class="map" hidden></div>
+
+        <dl id="facts" class="facts" hidden>
+            <div><dt>Mara ya mwisho</dt><dd id="updated">-</dd></div>
+            <div><dt>Usahihi</dt><dd id="accuracy">-</dd></div>
+            <div><dt>Betri ya simu</dt><dd id="battery">-</dd></div>
+        </dl>
+
+        <nav id="actions" class="actions" aria-label="Hatua za kuchukua" hidden>
+            <a id="maps" class="button" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Fungua kwenye Google Maps</a>
+            <a id="call" class="button button-danger" href="tel:112">Piga 112 (Polisi)</a>
+        </nav>
+
+        <p class="note">Usiitume link hii kwa mtu mwingine. Yeyote mwenye link hii anaweza kuona mahali alipo mpaka aseme yuko salama.</p>
+    </main>
+</body>
+</html>

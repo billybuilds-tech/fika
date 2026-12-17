@@ -1,0 +1,15 @@
+{
+  "note": "Made-up values shared by the app tests and the viewer tests, so both sides agree on the format.",
+  "key": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "viewToken": "AAAAAAAAAAAAAAAAAAAAAA",
+  "profile": {
+    "nonce": "BwcHBwcHBwcHBwcH",
+    "plaintext": "{\"name\":\"Asha Mussa\"}",
+    "sealed": "BwcHBwcHBwcHBwcHkeFHMgaOVtJ0NFQRGBXb9oe1LeywET3UW7KEEq37-GwoP9uOiQ"
+  },
+  "point": {
+    "nonce": "CQkJCQkJCQkJCQkJ",
+    "plaintext": "{\"lat\":-6.81234,\"lng\":39.28765,\"acc\":12,\"bat\":0.45,\"t\":1766000000000}",
+    "sealed": "CQkJCQkJCQkJCQkJDpgRriMd0aiHfWFwN5eh-1sZm2N7xZH8BzXwTOmXNP4Gu-ueCJE0bu5Z80LJCrmhBbC_GEfiXS8YRjXwtd9CXK1pj7cSFb7mPl3_URQ_1vQeA_qJQA"
+  }
+}
