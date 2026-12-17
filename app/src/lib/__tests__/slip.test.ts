@@ -1,0 +1,98 @@
+import { duration, readinessLines, sessionLines, timeLeft } from '../slip';
+import type { Active } from '../storage';
+
+const base: Active = {
+    kind: 'sos',
+    secrets: { writeToken: 'w', viewToken: 'v', key: 'k' },
+    startedAt: new Date(2026, 11, 18, 14, 0).getTime(),
+    deadline: null,
+    status: 'alert',
+    synced: true,
+    notified: false,
+    lastSentAt: null,
+    lastAccuracy: null,
+    smsAt: null,
+    smsCount: 0,
+    raisedAt: null,
+    reminders: [],
+};
+
+const facts = { contacts: 3, tracking: 'background' as const, server: true };
+const marks = (lines: { key: string; mark: string }[]) => Object.fromEntries(lines.map((l) => [l.key, l.mark]));
+
+describe('the live slip', () => {
+    it('shows an SOS whose SMS has not gone out as waiting', () => {
+        expect(marks(sessionLines(base, facts))).toEqual({ start: 'done', sms: 'pending', link: 'done', place: 'pending' });
+    });
+
+    it('marks the location live once one has gone out, with its time', () => {
+        const at = base.startedAt + 60_000;
+        const place = sessionLines({ ...base, lastSentAt: at, lastAccuracy: 9, smsAt: at, smsCount: 3 }, facts).find((l) => l.key === 'place');
+        expect(place).toMatchObject({ mark: 'live', time: at });
+        expect(place?.detail).toContain('mita 9');
+    });
+
+    it('says plainly when locations only go out with the app open, or not at all', () => {
+        expect(marks(sessionLines(base, { ...facts, tracking: 'foreground' })).foreground).toBe('failed');
+        expect(marks(sessionLines(base, { ...facts, tracking: 'none' })).place).toBe('failed');
+    });
+
+    it('waits on the network for an SOS the server has not heard of yet', () => {
+        expect(marks(sessionLines({ ...base, synced: false }, facts)).link).toBe('pending');
+    });
+
+    it('marks an overdue trip as failed at its deadline', () => {
+        const deadline = base.startedAt + 30 * 60_000;
+        const trip = { ...base, kind: 'trip' as const, status: 'overdue' as const, deadline, notified: true };
+        expect(sessionLines(trip, facts).find((l) => l.key === 'server-sms')).toMatchObject({ mark: 'failed', time: deadline });
+    });
+
+    it('flags a trip the server lost instead of promising SMS that will not come', () => {
+        const trip = { ...base, kind: 'trip' as const, status: 'watching' as const, deadline: base.startedAt + 1, synced: false };
+        const lines = sessionLines(trip, facts);
+        expect(lines.find((l) => l.key === 'server-sms')).toBeUndefined();
+        expect(marks(lines).link).toBe('failed');
+    });
+
+    it('speaks of one person in the singular', () => {
+        const trip = { ...base, kind: 'trip' as const, status: 'watching' as const, deadline: base.startedAt + 1 };
+        expect(sessionLines(trip, { ...facts, contacts: 1 }).find((l) => l.key === 'server-sms')?.text).toContain('mtu wako 1 atatumiwa');
+    });
+
+    it('says when the build has no server', () => {
+        const lines = sessionLines(base, { ...facts, server: false });
+        expect(marks(lines).link).toBe('failed');
+        expect(lines.find((l) => l.key === 'place')).toBeUndefined();
+    });
+});
+
+describe('the readiness slip', () => {
+    const ready = { contacts: ['Mama'], pin: true, location: 'always' as const, notifications: true, server: true, pendingEnds: 0, finished: null };
+
+    it('is all done when everything is set', () => {
+        expect(readinessLines(ready).every((l) => l.mark === 'done')).toBe(true);
+    });
+
+    it('puts an unconfirmed end first', () => {
+        expect(readinessLines({ ...ready, pendingEnds: 1 })[0]).toMatchObject({ key: 'pending-end', mark: 'pending' });
+    });
+
+    it('fails on missing contacts and location', () => {
+        const m = marks(readinessLines({ ...ready, contacts: [], location: 'denied' }));
+        expect(m.contacts).toBe('failed');
+        expect(m.location).toBe('failed');
+    });
+});
+
+describe('times', () => {
+    it('counts down in minutes and seconds, with hours when there are any', () => {
+        expect(timeLeft(65_000)).toBe('1:05');
+        expect(timeLeft(3_725_000)).toBe('1:02:05');
+        expect(timeLeft(-5)).toBe('0:00');
+        expect(timeLeft(500)).toBe('0:01');
+    });
+
+    it('names durations the way people say them', () => {
+        expect([15, 60, 90, 120, 135].map(duration)).toEqual(['dakika 15', 'saa 1', 'saa 1 na nusu', 'saa 2', 'saa 2 na dakika 15']);
+    });
+});

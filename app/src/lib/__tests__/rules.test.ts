@@ -82,6 +82,13 @@ describe('text messages', () => {
         expect(text).toContain(link);
     });
 
+    it('sends the map without a live link when the app has no server', () => {
+        const text = sosMessage('Asha', null, { lat: -6.8, lng: 39.2, at: Date.now() });
+        expect(text).toContain('maps.google');
+        expect(text).not.toContain('Ona nilipo');
+        expect(text).toContain('112');
+    });
+
     it('uses only characters from the GSM alphabet', () => {
         const gsm = /^[A-Za-z0-9 @£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà]*$/;
         const at = Date.now();

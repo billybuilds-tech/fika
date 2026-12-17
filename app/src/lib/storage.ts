@@ -29,10 +29,22 @@ export interface Active {
     synced: boolean;
     // The server has texted the contacts.
     notified: boolean;
-    // The person said they are safe, and the server has not heard it yet.
-    ending: boolean;
     lastSentAt: number | null;
+    // Accuracy in metres of the last location that went out.
+    lastAccuracy: number | null;
+    // When the phone's SMS app was opened with the message, and for how many people.
+    smsAt: number | null;
+    smsCount: number;
+    // When a trip was turned into an SOS.
+    raisedAt: number | null;
     reminders: string[];
+}
+
+// The last session that ended, kept so the home screen can say how it went. Times only.
+export interface Finished {
+    kind: 'sos' | 'trip';
+    startedAt: number;
+    endedAt: number;
 }
 
 const KEYS = {
@@ -40,14 +52,17 @@ const KEYS = {
     pin: 'salama.pin',
     failures: 'salama.pin.failures',
     active: 'salama.active',
+    finished: 'salama.finished',
+    pendingEnds: 'salama.pending-ends',
     queue: 'salama.queue',
 };
 
 async function readJson<T>(key: string): Promise<T | null> {
-    const text = await SecureStore.getItemAsync(key);
-    if (!text) return null;
     try {
-        return JSON.parse(text) as T;
+        // Android can lose the keystore key (after the lock screen is removed, for one), and
+        // then the item cannot be read back. It is treated as missing rather than as a crash.
+        const text = await SecureStore.getItemAsync(key);
+        return text ? (JSON.parse(text) as T) : null;
     } catch {
         return null;
     }
@@ -68,6 +83,17 @@ export interface Failures {
 export const loadFailures = async () => (await readJson<Failures>(KEYS.failures)) ?? { count: 0, last: 0 };
 export const saveFailures = (failures: Failures) => writeJson(KEYS.failures, failures);
 
+export const loadFinished = () => readJson<Finished>(KEYS.finished);
+export const saveFinished = (finished: Finished) => writeJson(KEYS.finished, finished);
+
+// Wipes everything the app keeps: used by "Futa data yote" in settings.
+export async function forgetEverything() {
+    for (const key of Object.values(KEYS)) {
+        await SecureStore.deleteItemAsync(key).catch(() => {});
+    }
+    await AsyncStorage.clear();
+}
+
 export const loadActive = () => readJson<Active>(KEYS.active);
 export const saveActive = (active: Active) => writeJson(KEYS.active, active);
 export async function clearActive() {
@@ -75,17 +101,34 @@ export async function clearActive() {
     await AsyncStorage.removeItem(KEYS.queue);
 }
 
+// Sessions the person ended while the server could not be reached. Their write tokens stay
+// here until the server confirms, so it never texts anyone about a trip that ended well.
+export async function loadPendingEnds(): Promise<string[]> {
+    const value = await readJson<unknown>(KEYS.pendingEnds);
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+export const savePendingEnds = (tokens: string[]) => writeJson(KEYS.pendingEnds, tokens);
+
+// Sealed locations waiting to be sent, tagged with the session they belong to, so a point
+// that arrives as one session ends can never be sent under the next one.
 const QUEUE_LIMIT = 50;
 
-export async function loadQueue(): Promise<string[]> {
+interface Queue {
+    session: string;
+    points: string[];
+}
+
+export async function loadQueue(session: string): Promise<string[]> {
     try {
-        const value = JSON.parse((await AsyncStorage.getItem(KEYS.queue)) ?? '[]');
-        return Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+        const value = JSON.parse((await AsyncStorage.getItem(KEYS.queue)) ?? 'null') as Queue | null;
+        if (!value || value.session !== session || !Array.isArray(value.points)) return [];
+        return value.points.filter((v) => typeof v === 'string');
     } catch {
         return [];
     }
 }
 
-export async function saveQueue(points: string[]) {
-    await AsyncStorage.setItem(KEYS.queue, JSON.stringify(points.slice(-QUEUE_LIMIT)));
+export async function saveQueue(session: string, points: string[]) {
+    const queue: Queue = { session, points: points.slice(-QUEUE_LIMIT) };
+    await AsyncStorage.setItem(KEYS.queue, JSON.stringify(queue));
 }

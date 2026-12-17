@@ -5,14 +5,18 @@ import { ApiError, createSession, endSession, moveDeadline, raiseAlert, readStat
 import { API_URL } from './config';
 import { hashToken, keyBytes, newSecrets, seal, viewerLink, type Secrets } from './crypto';
 import { clock, type Place } from './messages';
+import type { TrackingMode } from './slip';
 import {
     type Active,
     clearActive,
     loadActive,
+    loadPendingEnds,
     loadProfile,
     loadQueue,
     type Profile,
     saveActive,
+    saveFinished,
+    savePendingEnds,
     saveQueue,
 } from './storage';
 
@@ -20,13 +24,34 @@ export const LOCATION_TASK = 'salama-location';
 export const REMINDER_CHANNEL = 'trip-reminders';
 const MINUTE = 60_000;
 const MAX_TRIP_MS = 24 * 60 * MINUTE;
+const BATCH = 20;
 
-export const linkFor = (active: Active) => viewerLink(API_URL, active.secrets);
+// False in a build made without EXPO_PUBLIC_API_URL: SOS then works by text message alone.
+export const HAS_SERVER = API_URL !== '';
+
+export const linkFor = (active: Active) => (HAS_SERVER ? viewerLink(API_URL, active.secrets) : null);
+
+// A trip the server no longer knows (its database was lost or restored). Nobody will be texted
+// when it runs out, and the screen has to say so.
+export const tripLost = (active: Active) => active.kind === 'trip' && active.status !== 'alert' && !active.synced;
 
 const sealProfile = (secrets: Secrets, name: string) => seal(keyBytes(secrets), { name }, 'profile');
 
-function merge(active: Active, state: ServerState, extra: Partial<Active> = {}): Active {
-    return { ...active, status: state.status, deadline: state.deadline, notified: state.notified, ...extra };
+const fromServer = (state: ServerState): Partial<Active> => ({
+    status: state.status,
+    deadline: state.deadline,
+    notified: state.notified,
+});
+
+// Every change to the running session goes through here. It reads the stored session again
+// and changes it only if it is still the same one, so a slow network call can never write an
+// old copy over a session that has since ended or been replaced.
+async function patch(token: string, change: (active: Active) => Partial<Active>): Promise<Active | null> {
+    const current = await loadActive();
+    if (!current || current.secrets.writeToken !== token) return null;
+    const next = { ...current, ...change(current) };
+    await saveActive(next);
+    return next;
 }
 
 // Location ----------------------------------------------------------------------------------
@@ -38,10 +63,12 @@ const TRACKING = {
     trip: { accuracy: Location.Accuracy.Balanced, timeInterval: 60_000, distanceInterval: 50 },
 };
 
+export type { TrackingMode };
+
 // Starts sending locations. With background permission this keeps going when the screen is off,
 // under a notification Android requires. Without it, locations go only while the app is open,
 // and the screen says so.
-export async function startTracking(kind: 'sos' | 'trip'): Promise<'background' | 'foreground' | 'none'> {
+export async function startTracking(kind: 'sos' | 'trip'): Promise<TrackingMode> {
     await stopTracking();
     try {
         await Location.startLocationUpdatesAsync(LOCATION_TASK, {
@@ -49,9 +76,9 @@ export async function startTracking(kind: 'sos' | 'trip'): Promise<'background' 
             pausesUpdatesAutomatically: false,
             showsBackgroundLocationIndicator: true,
             foregroundService: {
-                notificationTitle: 'Salama inashiriki mahali ulipo',
+                notificationTitle: 'Mahali ulipo panashirikiwa',
                 notificationBody: 'Watu wako wa dharura wanaona ulipo mpaka useme uko salama.',
-                notificationColor: '#D1343B',
+                notificationColor: '#1F5EFF',
                 killServiceOnDestroy: false,
             },
         });
@@ -80,7 +107,7 @@ export async function stopTracking() {
     }
 }
 
-export async function trackingMode(): Promise<'background' | 'foreground' | 'none'> {
+export async function trackingMode(): Promise<TrackingMode> {
     try {
         if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) return 'background';
     } catch {
@@ -111,7 +138,8 @@ const round = (value: number, places: number) => Math.round(value * 10 ** places
 // Called by the background task and by the foreground watcher with new locations.
 export async function onLocations(locations: Location.LocationObject[]) {
     const active = await loadActive();
-    if (!active || active.ending || locations.length === 0) return;
+    if (!active || locations.length === 0) return;
+    const token = active.secrets.writeToken;
     const battery = await Battery.getBatteryLevelAsync().catch(() => -1);
     const key = keyBytes(active.secrets);
     const sealed = locations.map((l) =>
@@ -127,8 +155,17 @@ export async function onLocations(locations: Location.LocationObject[]) {
             'point'
         )
     );
-    await saveQueue([...(await loadQueue()), ...sealed]);
+    const accuracy = locations[locations.length - 1].coords.accuracy;
+    // The session may have ended while the points were sealed; then they are dropped.
+    const still = await patch(token, () => ({ lastAccuracy: accuracy === null ? null : Math.round(accuracy) }));
+    if (!still) return;
+    await saveQueue(token, [...(await loadQueue(token)), ...sealed]);
     await sync();
+}
+
+// Notes that the phone's SMS app was opened with the alert, for the slip.
+export async function noteSms(token: string, count: number) {
+    await patch(token, () => ({ smsAt: Date.now(), smsCount: count }));
 }
 
 // Reminders ---------------------------------------------------------------------------------
@@ -149,7 +186,7 @@ async function scheduleReminders(deadline: number): Promise<string[]> {
                 await Notifications.scheduleNotificationAsync({
                     content: {
                         title: 'Umefika salama?',
-                        body: `Thibitisha kwenye Salama kabla ya saa ${clock(deadline)}, la sivyo watu wako watapata SMS.`,
+                        body: `Thibitisha kabla ya saa ${clock(deadline)}, la sivyo watu wako watapata SMS.`,
                     },
                     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: early, channelId: REMINDER_CHANNEL },
                 })
@@ -159,7 +196,7 @@ async function scheduleReminders(deadline: number): Promise<string[]> {
             await Notifications.scheduleNotificationAsync({
                 content: {
                     title: 'Muda wa safari umeisha',
-                    body: 'Kama uko salama, fungua Salama uthibitishe. Watu wako wanatumiwa SMS sasa.',
+                    body: 'Kama uko salama, fungua app uthibitishe. Watu wako wanatumiwa SMS sasa.',
                 },
                 trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: deadline, channelId: REMINDER_CHANNEL },
             })
@@ -170,8 +207,8 @@ async function scheduleReminders(deadline: number): Promise<string[]> {
     return ids;
 }
 
-async function cancelReminders(active: Active) {
-    for (const id of active.reminders) await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+async function cancelReminders(ids: string[]) {
+    for (const id of ids) await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
 }
 
 // Sessions ----------------------------------------------------------------------------------
@@ -184,8 +221,11 @@ const fresh = (kind: 'sos' | 'trip', secrets: Secrets): Active => ({
     status: kind === 'sos' ? 'alert' : 'watching',
     synced: false,
     notified: false,
-    ending: false,
     lastSentAt: null,
+    lastAccuracy: null,
+    smsAt: null,
+    smsCount: 0,
+    raisedAt: null,
     reminders: [],
 });
 
@@ -193,19 +233,21 @@ const fresh = (kind: 'sos' | 'trip', secrets: Secrets): Active => ({
 // about it whenever the network allows, and the person's own text message goes out regardless.
 export async function startSos(): Promise<Active> {
     const existing = await loadActive();
-    if (existing && !existing.ending) return escalate(existing);
-    if (existing?.ending) endSession(existing.secrets.writeToken).catch(() => {});
+    if (existing) return escalate(existing);
 
     const active = fresh('sos', newSecrets());
     await saveActive(active);
-    await startTracking('sos');
-    sync().catch(() => {});
+    if (HAS_SERVER) {
+        await startTracking('sos');
+        sync().catch(() => {});
+    }
     return active;
 }
 
 // A trip needs the server from the start, because the server is what texts the contacts if
 // the phone is lost or switched off. If it cannot be reached, the trip does not start.
 export async function startTrip(profile: Profile, minutes: number): Promise<Active> {
+    if (await loadActive()) throw new Error('A session is already running');
     const secrets = newSecrets();
     const state = await createSession(secrets.writeToken, {
         kind: 'trip',
@@ -214,79 +256,90 @@ export async function startTrip(profile: Profile, minutes: number): Promise<Acti
         deadline: Date.now() + minutes * MINUTE,
         trip: { name: profile.name, contacts: profile.contacts.map((c) => c.phone), link: viewerLink(API_URL, secrets) },
     });
-    let active = merge(fresh('trip', secrets), state, { synced: true });
-    active = { ...active, reminders: await scheduleReminders(state.deadline ?? Date.now()) };
+    const active: Active = {
+        ...fresh('trip', secrets),
+        ...fromServer(state),
+        synced: true,
+        reminders: await scheduleReminders(state.deadline ?? Date.now()),
+    };
     await saveActive(active);
     await startTracking('trip');
     return active;
 }
 
-export async function extendTrip(minutes: number): Promise<Active> {
+export async function extendTrip(minutes: number): Promise<Active | null> {
     const active = await loadActive();
     if (!active || active.kind !== 'trip' || active.status !== 'watching') throw new Error('No trip to extend');
     const now = Date.now();
     const deadline = Math.min(Math.max(active.deadline ?? now, now) + minutes * MINUTE, now + MAX_TRIP_MS - MINUTE);
     const state = await moveDeadline(active.secrets.writeToken, deadline);
-    await cancelReminders(active);
-    const updated = merge(active, state, { reminders: await scheduleReminders(state.deadline ?? deadline) });
-    await saveActive(updated);
-    return updated;
+    await cancelReminders(active.reminders);
+    const reminders = await scheduleReminders(state.deadline ?? deadline);
+    return patch(active.secrets.writeToken, () => ({ ...fromServer(state), reminders }));
 }
 
 // From a trip to an SOS: the server texts the trip's contacts too, if it can be reached.
 export async function escalate(active: Active): Promise<Active> {
-    let updated: Active = { ...active, status: 'alert' };
-    await cancelReminders(active);
-    updated.reminders = [];
-    await saveActive(updated);
-    await startTracking('sos');
-    if (active.synced) {
+    const token = active.secrets.writeToken;
+    await cancelReminders(active.reminders);
+    const raised =
+        (await patch(token, (current) => ({ status: 'alert', raisedAt: current.raisedAt ?? Date.now(), reminders: [] }))) ?? active;
+    if (HAS_SERVER) await startTracking('sos');
+    if (raised.synced) {
         try {
-            updated = merge(updated, await raiseAlert(active.secrets.writeToken));
-            await saveActive(updated);
+            const state = await raiseAlert(token);
+            return (await patch(token, () => fromServer(state))) ?? raised;
         } catch {
             // The person's own text message is the way out here.
         }
     }
-    return updated;
+    return raised;
 }
 
-// The person is safe. Tracking stops at once. The server is told now if possible, and on every
-// later sync until it has heard, so it never texts the contacts about a trip that went fine.
+// The person is safe. On the phone it ends at once: tracking stops, the session and its
+// queued points are gone. The server is told now if possible, and on every later sync until
+// it confirms. Returns true when the server already knows.
 export async function finish(): Promise<boolean> {
     const active = await loadActive();
-    if (!active) return true;
+    if (!active) return (await loadPendingEnds()).length === 0;
     await stopTracking();
-    await cancelReminders(active);
-    await saveActive({ ...active, ending: true, reminders: [] });
-    return (await sync()) === null;
+    await cancelReminders(active.reminders);
+    const pending = await loadPendingEnds();
+    await savePendingEnds([...pending.filter((t) => t !== active.secrets.writeToken), active.secrets.writeToken]);
+    await clearActive();
+    await saveFinished({ kind: active.kind, startedAt: active.startedAt, endedAt: Date.now() });
+    await sync();
+    return (await loadPendingEnds()).length === 0;
 }
 
-let syncing: Promise<Active | null> | null = null;
-
-// Brings the server and the phone in line. Safe to call often, from anywhere.
-export function sync(): Promise<Active | null> {
-    syncing ??= runSync().finally(() => {
-        syncing = null;
-    });
-    return syncing;
-}
-
-async function runSync(): Promise<Active | null> {
-    let active = await loadActive();
-    if (!active) return null;
-    const token = active.secrets.writeToken;
-
-    if (active.ending) {
+async function flushEnds() {
+    for (const token of await loadPendingEnds()) {
         try {
             await endSession(token);
         } catch (error) {
             // 404: the server never heard of it, so there is nothing to end there.
-            if (!(error instanceof ApiError && error.status === 404)) return active;
+            if (!(error instanceof ApiError && error.status === 404)) continue;
         }
-        await clearActive();
-        return null;
+        await savePendingEnds((await loadPendingEnds()).filter((t) => t !== token));
     }
+}
+
+// One sync at a time, in order: a call made while another runs waits for it, then runs again
+// with whatever changed in the meantime.
+let chain: Promise<unknown> = Promise.resolve();
+
+export function sync(): Promise<Active | null> {
+    const run = chain.then(runSync, runSync);
+    chain = run.catch(() => null);
+    return run;
+}
+
+async function runSync(): Promise<Active | null> {
+    await flushEnds();
+
+    const active = await loadActive();
+    if (!active || !HAS_SERVER || tripLost(active)) return active;
+    const token = active.secrets.writeToken;
 
     if (!active.synced) {
         const profile = await loadProfile();
@@ -297,26 +350,59 @@ async function runSync(): Promise<Active | null> {
                 viewHash: hashToken(active.secrets.viewToken),
                 profile: sealProfile(active.secrets, profile.name),
             });
-            active = merge(active, state, { synced: true, status: active.status });
-            await saveActive(active);
+            // A trip raised to SOS stays an SOS whatever an older answer says.
+            if (!(await patch(token, (current) => ({ ...fromServer(state), status: current.status, synced: true })))) return null;
         } catch {
-            return active;
+            return loadActive();
         }
     }
 
-    const queue = await loadQueue();
+    const queue = await loadQueue(token);
+    const batch = queue.slice(-BATCH);
     try {
-        const state = queue.length > 0 ? await sendPoints(token, queue.slice(-20)) : await readState(token);
-        if (queue.length > 0) await saveQueue([]);
+        let state = batch.length > 0 ? await sendPoints(token, batch) : await readState(token);
+        if (batch.length > 0) {
+            // Keep only what arrived after this batch; older points were skipped on purpose,
+            // because the newest location matters more than a complete path.
+            const now = await loadQueue(token);
+            const last = now.lastIndexOf(batch[batch.length - 1]);
+            await saveQueue(token, last >= 0 ? now.slice(last + 1) : now);
+        }
         if (state.status === 'ended') {
             await stopTracking();
             await clearActive();
             return null;
         }
-        active = merge(active, state, queue.length > 0 ? { lastSentAt: Date.now() } : {});
-        await saveActive(active);
-    } catch {
+        // An SOS raised on a trip while offline: the server still thinks it is a trip, so it is
+        // told again on every sync until it agrees.
+        if ((await loadActive())?.status === 'alert' && state.status !== 'alert') {
+            try {
+                state = await raiseAlert(token);
+            } catch {
+                // Next sync.
+            }
+        }
+        return patch(token, (current) => ({
+            ...fromServer(state),
+            // The phone's SOS stands even when an older answer from the server says otherwise.
+            status: current.status === 'alert' ? 'alert' : state.status,
+            ...(batch.length > 0 ? { lastSentAt: Date.now() } : {}),
+        }));
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+            // The server says this session already ended.
+            await stopTracking();
+            await clearActive();
+            return null;
+        }
+        if (error instanceof ApiError && error.status === 404) {
+            // The server lost it (a restore, say). An SOS is registered again on the next sync;
+            // a trip cannot be, and tripLost() makes the screen say so.
+            return patch(token, () => ({ synced: false }));
+        }
         // Offline or too soon: the points wait in the queue for the next try.
+        return loadActive();
     }
-    return active;
 }
+
+export const pendingEnds = async () => (await loadPendingEnds()).length;

@@ -16,9 +16,12 @@ export function clock(ms: number): string {
 
 export const mapLink = (place: Place) => `https://maps.google.com/?q=${place.lat.toFixed(5)},${place.lng.toFixed(5)}`;
 
-export function sosMessage(name: string, link: string, place: Place | null): string {
+// The link is missing when the app was built without a server; the map from the first fix
+// still goes out.
+export function sosMessage(name: string, link: string | null, place: Place | null): string {
     const where = place ? ` Nilikuwa hapa saa ${clock(place.at)}: ${mapLink(place)}` : '';
-    return `SOS kutoka kwa ${name}: nahitaji msaada sasa.${where} Ona nilipo sasa hivi: ${link} Usiponipata, piga 112.`;
+    const live = link ? ` Ona nilipo sasa hivi: ${link}` : '';
+    return `SOS kutoka kwa ${name}: nahitaji msaada sasa.${where}${live} Usiponipata, piga 112.`;
 }
 
 export function safeMessage(name: string): string {

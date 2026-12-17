@@ -3,6 +3,18 @@ import { loadFailures, loadPin, saveFailures } from './storage';
 
 export type PinCheck = { ok: true } | { ok: false; waitMs: number };
 
+// "sekunde 30" or "dakika 4", for the wait after wrong tries.
+export function waitWords(ms: number): string {
+    const s = Math.ceil(ms / 1000);
+    return s < 60 ? `sekunde ${s}` : `dakika ${Math.ceil(s / 60)}`;
+}
+
+// How long until the next try is allowed, so the screen can say it before anyone types.
+export async function pinWait(now = Date.now()): Promise<number> {
+    const failures = await loadFailures();
+    return Math.max(0, failures.last + lockoutMs(failures.count) - now);
+}
+
 // Checks the PIN that stops an alert or a trip, counting wrong tries across app restarts.
 export async function checkPin(pin: string, now = Date.now()): Promise<PinCheck> {
     const record = await loadPin();

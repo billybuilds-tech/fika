@@ -6,3 +6,6 @@ server/data/
 .env
 .env.*
 !.env.example
+
+# Answers from the design tool's decision pages; only the briefs in .impeccable/surfaces are kept.
+.impeccable/questions/

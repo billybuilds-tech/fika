@@ -1,0 +1,222 @@
+// The session logic decides whether contacts get a false alarm, so its races are tested here
+// with the phone's storage, location and the server all replaced by fakes.
+
+jest.mock('expo-crypto', () => ({
+    getRandomBytes: (n: number) => new Uint8Array(require('node:crypto').randomBytes(n)),
+}));
+
+jest.mock('expo-secure-store', () => {
+    const items = new Map<string, string>();
+    return {
+        getItemAsync: async (key: string) => items.get(key) ?? null,
+        setItemAsync: async (key: string, value: string) => void items.set(key, value),
+        deleteItemAsync: async (key: string) => void items.delete(key),
+        __items: items,
+    };
+});
+
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+
+jest.mock('expo-battery', () => ({ getBatteryLevelAsync: async () => 0.5 }));
+
+jest.mock('expo-location', () => ({
+    Accuracy: { Balanced: 3, High: 4 },
+    startLocationUpdatesAsync: jest.fn(async () => {}),
+    stopLocationUpdatesAsync: jest.fn(async () => {}),
+    hasStartedLocationUpdatesAsync: jest.fn(async () => false),
+    watchPositionAsync: jest.fn(async () => ({ remove() {} })),
+    getLastKnownPositionAsync: jest.fn(async () => null),
+    getCurrentPositionAsync: jest.fn(async () => null),
+}));
+
+jest.mock('expo-notifications', () => {
+    let n = 0;
+    return {
+        AndroidImportance: { HIGH: 4 },
+        SchedulableTriggerInputTypes: { DATE: 'date' },
+        setNotificationChannelAsync: jest.fn(async () => {}),
+        scheduleNotificationAsync: jest.fn(async () => `reminder-${++n}`),
+        cancelScheduledNotificationAsync: jest.fn(async () => {}),
+    };
+});
+
+jest.mock('../config', () => ({ API_URL: 'https://salama.example', EMERGENCY: { police: '112', helpline: '116' } }));
+
+jest.mock('../api', () => {
+    const actual = jest.requireActual('../api');
+    return {
+        ApiError: actual.ApiError,
+        createSession: jest.fn(),
+        sendPoints: jest.fn(),
+        readState: jest.fn(),
+        raiseAlert: jest.fn(),
+        moveDeadline: jest.fn(),
+        endSession: jest.fn(),
+    };
+});
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type * as Location from 'expo-location';
+import * as SecureStore from 'expo-secure-store';
+import * as api from '../api';
+import { ApiError, type ServerState } from '../api';
+import { finish, onLocations, startSos, startTrip, sync, tripLost } from '../session';
+import { loadActive, loadPendingEnds, loadQueue, saveProfile, saveQueue } from '../storage';
+
+const mocked = api as jest.Mocked<typeof api>;
+const offline = () => Promise.reject(new ApiError(0, 'offline'));
+const state = (s: Partial<ServerState> = {}): ServerState => ({ kind: 'sos', status: 'alert', deadline: null, notified: false, endedAt: null, ...s });
+
+const fix = (lat: number, t = Date.now()) =>
+    ({ coords: { latitude: lat, longitude: 39.28, accuracy: 12, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: t }) as Location.LocationObject;
+
+beforeEach(async () => {
+    jest.clearAllMocks();
+    (SecureStore as unknown as { __items: Map<string, string> }).__items.clear();
+    await AsyncStorage.clear();
+    await saveProfile({ name: 'Asha', contacts: [{ name: 'Mama', phone: '+255712345678' }] });
+    mocked.createSession.mockImplementation(offline);
+    mocked.sendPoints.mockImplementation(offline);
+    mocked.readState.mockImplementation(offline);
+    mocked.endSession.mockImplementation(offline);
+    mocked.raiseAlert.mockImplementation(offline);
+});
+
+describe('ending a session', () => {
+    it('keeps telling the server until it confirms, so no one is texted about a trip that ended well', async () => {
+        mocked.createSession.mockResolvedValueOnce(state({ kind: 'trip', status: 'watching', deadline: Date.now() + 30 * 60_000 }));
+        const trip = await startTrip({ name: 'Asha', contacts: [{ name: 'Mama', phone: '+255712345678' }] }, 30);
+
+        expect(await finish()).toBe(false);
+        expect(await loadActive()).toBeNull();
+        expect(await loadPendingEnds()).toEqual([trip.secrets.writeToken]);
+
+        await sync();
+        expect(await loadPendingEnds()).toEqual([trip.secrets.writeToken]);
+
+        mocked.endSession.mockResolvedValueOnce(state({ status: 'ended' }));
+        await sync();
+        expect(mocked.endSession).toHaveBeenLastCalledWith(trip.secrets.writeToken);
+        expect(await loadPendingEnds()).toEqual([]);
+    });
+
+    it('counts a session the server never heard of as ended', async () => {
+        await startSos();
+        mocked.endSession.mockRejectedValueOnce(new ApiError(404, 'not_found'));
+        expect(await finish()).toBe(true);
+        expect(await loadPendingEnds()).toEqual([]);
+    });
+
+    it('drops locations that arrive after the session ended', async () => {
+        const sos = await startSos();
+        await finish();
+        await onLocations([fix(-6.8)]);
+        expect(await loadQueue(sos.secrets.writeToken)).toEqual([]);
+        expect(mocked.sendPoints).not.toHaveBeenCalled();
+    });
+
+    it('stops when the server says the session is over', async () => {
+        await startSos();
+        mocked.createSession.mockResolvedValueOnce(state());
+        mocked.readState.mockResolvedValueOnce(state({ status: 'ended' }));
+        expect(await sync()).toBeNull();
+        expect(await loadActive()).toBeNull();
+    });
+});
+
+describe('locations', () => {
+    it('never sends points queued for one session under the next', async () => {
+        await saveQueue('old-session', ['sealed-point-from-before']);
+        const sos = await startSos();
+        expect(await loadQueue(sos.secrets.writeToken)).toEqual([]);
+    });
+
+    it('sends the newest 20 and keeps what arrived while they were on the way', async () => {
+        const sos = await startSos();
+        const token = sos.secrets.writeToken;
+        mocked.createSession.mockResolvedValue(state());
+        await sync();
+
+        const queued = Array.from({ length: 25 }, (_, i) => `p${i}`);
+        await saveQueue(token, queued);
+        mocked.sendPoints.mockImplementationOnce(async () => {
+            // A new location is queued while the batch is in flight.
+            await saveQueue(token, [...(await loadQueue(token)), 'p-late']);
+            return state();
+        });
+        await sync();
+
+        expect(mocked.sendPoints).toHaveBeenCalledWith(token, queued.slice(-20));
+        expect(await loadQueue(token)).toEqual(['p-late']);
+        expect((await loadActive())?.lastSentAt).not.toBeNull();
+    });
+
+    it('seals what it queues', async () => {
+        const sos = await startSos();
+        await onLocations([fix(-6.81234)]);
+        const [point] = await loadQueue(sos.secrets.writeToken);
+        expect(point).toMatch(/^[A-Za-z0-9_-]+$/);
+        expect(point).not.toContain('6.81');
+    });
+});
+
+describe('SOS without a network', () => {
+    it('starts at once and reaches the server later, still as an SOS', async () => {
+        const sos = await startSos();
+        expect(sos.status).toBe('alert');
+        expect(sos.synced).toBe(false);
+
+        mocked.createSession.mockResolvedValueOnce(state({ status: 'watching' }));
+        mocked.readState.mockResolvedValueOnce(state({ status: 'watching' }));
+        await sync();
+        const after = await loadActive();
+        expect(after?.synced).toBe(true);
+        expect(after?.status).toBe('alert');
+        expect(mocked.createSession.mock.calls[0][1].kind).toBe('sos');
+    });
+
+    it('registers once when two syncs run at the same time', async () => {
+        await startSos();
+        mocked.createSession.mockResolvedValue(state());
+        mocked.readState.mockResolvedValue(state());
+        await Promise.all([sync(), sync(), sync()]);
+        expect(mocked.createSession).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('an SOS raised during a trip', () => {
+    it('reaches the server on a later sync when it was raised offline, and stays an SOS meanwhile', async () => {
+        mocked.createSession.mockResolvedValueOnce(state({ kind: 'trip', status: 'watching', deadline: Date.now() + 30 * 60_000 }));
+        await startTrip({ name: 'Asha', contacts: [{ name: 'Mama', phone: '+255712345678' }] }, 30);
+
+        await startSos();
+        expect((await loadActive())?.status).toBe('alert');
+
+        // Back online: the server still has the trip as watching.
+        mocked.readState.mockResolvedValueOnce(state({ kind: 'trip', status: 'watching' }));
+        mocked.raiseAlert.mockImplementationOnce(offline);
+        await sync();
+        expect((await loadActive())?.status).toBe('alert');
+
+        mocked.readState.mockResolvedValueOnce(state({ kind: 'trip', status: 'watching' }));
+        mocked.raiseAlert.mockResolvedValueOnce(state({ kind: 'trip', status: 'alert' }));
+        await sync();
+        expect(mocked.raiseAlert).toHaveBeenCalledTimes(3);
+        expect((await loadActive())?.status).toBe('alert');
+    });
+});
+
+describe('a trip the server lost', () => {
+    it('is not registered again as an SOS, and the screen can tell', async () => {
+        mocked.createSession.mockResolvedValueOnce(state({ kind: 'trip', status: 'watching', deadline: Date.now() + 30 * 60_000 }));
+        await startTrip({ name: 'Asha', contacts: [{ name: 'Mama', phone: '+255712345678' }] }, 30);
+
+        mocked.readState.mockRejectedValueOnce(new ApiError(404, 'not_found'));
+        await sync();
+        const lost = await loadActive();
+        expect(lost && tripLost(lost)).toBe(true);
+
+        await sync();
+        expect(mocked.createSession).toHaveBeenCalledTimes(1);
+    });
+});
