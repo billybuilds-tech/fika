@@ -37,10 +37,10 @@ describe('starting an SOS session', () => {
         const two = newSession();
         await s.call('/api/session', { method: 'PUT', token: one.writeToken, body: sosBody(one) });
         const clash = await s.call('/api/session', { method: 'PUT', token: two.writeToken, body: sosBody(one) });
-        assert.equal(clash.status, 409);
+        assert.equal(clash.status, 400);
     });
 
-    test('refuses a repeat that changes the view hash', async () => {
+    test('refuses a view hash that was not made from the write token', async () => {
         const phone = newSession();
         await s.call('/api/session', { method: 'PUT', token: phone.writeToken, body: sosBody(phone) });
         const other = newSession();
@@ -49,7 +49,22 @@ describe('starting an SOS session', () => {
             token: phone.writeToken,
             body: { ...sosBody(phone), viewHash: other.viewHash },
         });
-        assert.equal(changed.status, 409);
+        assert.equal(changed.status, 400);
+    });
+
+    test('someone holding only the link cannot register the session before the phone does', async () => {
+        // An SOS text can go out before the phone has data. The link has the view token and the
+        // key, so a reader could seal a profile, but not make a write token that fits the link.
+        const victim = newSession();
+        const attacker = newSession();
+        const early = await s.call('/api/session', {
+            method: 'PUT',
+            token: attacker.writeToken,
+            body: { kind: 'sos', viewHash: victim.viewHash, profile: victim.profile },
+        });
+        assert.equal(early.status, 400);
+        const real = await s.call('/api/session', { method: 'PUT', token: victim.writeToken, body: sosBody(victim) });
+        assert.equal(real.status, 201);
     });
 
     for (const [label, token] of [

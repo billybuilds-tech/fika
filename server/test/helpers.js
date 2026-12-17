@@ -1,6 +1,6 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { createApp } from '../src/app.js';
-import { createVault, hashToken, newVaultKey } from '../src/crypto.js';
+import { createVault, hashToken, newVaultKey, viewTokenFor } from '../src/crypto.js';
 import { openDatabase } from '../src/db.js';
 
 export const MINUTE = 60_000;
@@ -73,7 +73,7 @@ export function seal(key, value, purpose) {
 // What the phone makes before it talks to the server.
 export function newSession() {
     const writeToken = randomBytes(32).toString('base64url');
-    const viewToken = randomBytes(16).toString('base64url');
+    const viewToken = viewTokenFor(writeToken);
     const key = randomBytes(32);
     return {
         writeToken,

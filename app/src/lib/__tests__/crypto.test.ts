@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fromBase64url, toBase64url } from '../base64url';
-import { hashToken, newSecrets, sameText, seal, viewerLink } from '../crypto';
+import { hashToken, newSecrets, sameText, seal, viewerLink, viewTokenFor } from '../crypto';
 
 jest.mock('expo-crypto', () => ({
     getRandomBytes: (n: number) => new Uint8Array(require('node:crypto').randomBytes(n)),
@@ -53,6 +53,12 @@ describe('secrets and links', () => {
         expect(secrets.viewToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
         expect(secrets.key).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(newSecrets().writeToken).not.toBe(secrets.writeToken);
+    });
+
+    it('makes the view token from the write token, as the server checks it', () => {
+        expect(viewTokenFor(vector.view.writeToken)).toBe(vector.view.viewToken);
+        const secrets = newSecrets();
+        expect(secrets.viewToken).toBe(viewTokenFor(secrets.writeToken));
     });
 
     it('hashes a token the way the server does', () => {

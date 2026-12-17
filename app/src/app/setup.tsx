@@ -6,7 +6,7 @@ import { askForLocation, askForNotifications, type LocationAccess, locationAcces
 import { cleanName, validName } from '../lib/names';
 import { makePinRecord, pinProblem } from '../lib/pin';
 import type { Line } from '../lib/slip';
-import { type Contact, loadProfile, saveFailures, savePin, saveProfile } from '../lib/storage';
+import { type Contact, loadPin, loadProfile, saveFailures, savePin, saveProfile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { ContactsEditor } from '../ui/ContactsEditor';
 import { Field } from '../ui/Field';
@@ -35,12 +35,25 @@ export default function Setup() {
     const [notifications, setNotifications] = useState(false);
     const pin2Ref = useRef<TextInputInstance>(null);
 
+    // First run only. A phone that already has a PIN changes it in settings, where the old PIN is
+    // asked for; otherwise anyone holding the phone could set a new PIN here and end an alert.
+    const [allowed, setAllowed] = useState(false);
     useEffect(() => {
-        loadProfile().then((p) => {
-            if (!p) return;
-            setName(p.name);
-            setContacts(p.contacts);
-        }, () => {});
+        loadPin().then(
+            (pin) => {
+                if (pin) {
+                    router.replace('/');
+                    return;
+                }
+                setAllowed(true);
+                loadProfile().then((p) => {
+                    if (!p) return;
+                    setName(p.name);
+                    setContacts(p.contacts);
+                }, () => {});
+            },
+            () => setAllowed(true)
+        );
     }, []);
 
     useEffect(() => {
@@ -83,6 +96,10 @@ export default function Setup() {
         }
         setBusy(true);
         try {
+            if (await loadPin()) {
+                router.replace('/');
+                return;
+            }
             await saveProfile({ name: cleanName(name), contacts });
             await savePin(await makePinRecord(pin));
             await saveFailures({ count: 0, last: 0 });
@@ -200,6 +217,8 @@ export default function Setup() {
         );
         footer = <Button label="Maliza" size={64} onPress={() => router.replace('/')} />;
     }
+
+    if (!allowed) return <Screen scroll={false}>{null}</Screen>;
 
     return (
         <Screen

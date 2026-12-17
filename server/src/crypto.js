@@ -6,6 +6,19 @@ export function hashToken(token) {
     return createHash('sha256').update(token, 'utf8').digest('base64url');
 }
 
+// The view token in a link is made from the session's write token. That lets the server check,
+// when a phone registers a session, that the link belongs to that phone. Someone who only has
+// the link cannot work back to the write token, so cannot register the session before the
+// phone does and take it over. Must match viewTokenFor in app/src/lib/crypto.ts.
+export function viewTokenFor(writeToken) {
+    return createHash('sha256')
+        .update('fika-view-v1')
+        .update(Buffer.from(writeToken, 'base64url'))
+        .digest()
+        .subarray(0, 16)
+        .toString('base64url');
+}
+
 export function newVaultKey() {
     return randomBytes(32).toString('base64url');
 }

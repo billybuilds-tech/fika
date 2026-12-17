@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { hashToken } from './crypto.js';
+import { hashToken, viewTokenFor } from './crypto.js';
 import { clientAddress, createRateLimiter } from './limits.js';
 import { alertMessage, overdueMessage, safeMessage, tanzaniaDay } from './messages.js';
 import { loadStatics } from './statics.js';
@@ -182,6 +182,11 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
 
     async function createSession(req, res, token, ip) {
         const body = await readJson(req);
+        // The link's view token must come from this write token; see viewTokenFor.
+        if (body.viewHash !== hashToken(viewTokenFor(token))) {
+            limit('failed', ip);
+            fail(400, 'bad_view_hash');
+        }
         const writeHash = hashToken(token);
         const existing = db.sessionByWrite(writeHash);
         if (existing) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fromBase64url, importKey, openSealed, parseFragment, validPoint } from '../public/seal.js';
+import { viewTokenFor } from '../src/crypto.js';
 
 const vector = JSON.parse(readFileSync(new URL('../../test-vectors/sealed.json', import.meta.url), 'utf8'));
 
@@ -44,4 +45,8 @@ test('a location with impossible numbers is not shown', () => {
     assert.equal(validPoint({ lat: '1', lng: 2 }), null);
     assert.equal(validPoint(null), null);
     assert.deepEqual(validPoint({ lat: -6.8, lng: 39.2, acc: -1, bat: 2, t: 1.5 }), { lat: -6.8, lng: 39.2, acc: null, bat: null, t: null });
+});
+
+test('the view token is made from the write token the same way as on the phone', () => {
+    assert.equal(viewTokenFor(vector.view.writeToken), vector.view.viewToken);
 });

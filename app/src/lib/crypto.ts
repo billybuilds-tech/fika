@@ -34,11 +34,21 @@ export interface Secrets {
 }
 
 export function newSecrets(): Secrets {
-    return {
-        writeToken: toBase64url(getRandomBytes(32)),
-        viewToken: toBase64url(getRandomBytes(16)),
-        key: toBase64url(getRandomBytes(32)),
-    };
+    const writeToken = toBase64url(getRandomBytes(32));
+    return { writeToken, viewToken: viewTokenFor(writeToken), key: toBase64url(getRandomBytes(32)) };
+}
+
+// The view token is made from the write token, so the server can tell that a link belongs to
+// the phone registering it, and someone holding only the link cannot register the session first
+// and take it over. Must match viewTokenFor in server/src/crypto.js.
+const VIEW_LABEL = encoder.encode('fika-view-v1');
+
+export function viewTokenFor(writeToken: string): string {
+    const write = fromBase64url(writeToken);
+    const input = new Uint8Array(VIEW_LABEL.length + write.length);
+    input.set(VIEW_LABEL);
+    input.set(write, VIEW_LABEL.length);
+    return toBase64url(sha256(input).subarray(0, 16));
 }
 
 export const keyBytes = (secrets: Secrets) => fromBase64url(secrets.key);
