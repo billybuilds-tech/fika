@@ -61,9 +61,11 @@ function drawMap(points) {
             maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         }).addTo(map);
-        trail = L.polyline([], { color: '#e5484d', weight: 4, opacity: 0.55 }).addTo(map);
-        ring = L.circle(here, { radius: 0, color: '#e5484d', weight: 1, fillOpacity: 0.12 }).addTo(map);
-        dot = L.circleMarker(here, { radius: 9, color: '#ffffff', weight: 3, fillColor: '#e5484d', fillOpacity: 1 }).addTo(map);
+        // Live blue, the one colour that means "her location, coming in now".
+        const live = getComputedStyle(document.documentElement).getPropertyValue('--live').trim() || '#1f5eff';
+        trail = L.polyline([], { color: live, weight: 4, opacity: 0.5 }).addTo(map);
+        ring = L.circle(here, { radius: 0, color: live, weight: 1, fillOpacity: 0.12 }).addTo(map);
+        dot = L.circleMarker(here, { radius: 9, color: '#ffffff', weight: 3, fillColor: live, fillOpacity: 1 }).addTo(map);
     }
     for (const p of points) trail.addLatLng([p.lat, p.lng]);
     ring.setLatLng(here).setRadius(latest.acc ?? 0);
@@ -99,12 +101,13 @@ function render(data) {
     }
 
     $('facts').hidden = false;
-    $('updated').textContent = `saa ${clock.format(latest.at)} (${ago(latest.at)})`;
+    $('updated').textContent = `${clock.format(latest.at)}, ${ago(latest.at)}`;
     $('accuracy').textContent = latest.acc === null ? '-' : `takriban mita ${Math.round(latest.acc)}`;
     $('battery').textContent = latest.bat === null ? '-' : `${Math.round(latest.bat * 100)}%`;
     $('maps').href = `https://www.google.com/maps/search/?api=1&query=${latest.lat},${latest.lng}`;
 
     const quiet = Date.now() - latest.at > STALE_MS;
+    $('place-line').dataset.mark = quiet ? 'failed' : 'live';
     $('stale').hidden = !quiet;
     if (quiet) {
         $('stale').textContent = `Hatujapokea mahali pake kwa ${since(latest.at).amount}. Huenda simu yake haina mtandao, imezimwa au chaji imeisha.`;

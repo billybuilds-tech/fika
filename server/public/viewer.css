@@ -1,156 +1,267 @@
+/* The slip world, shared with the app: a white slip and ink, hairline rules, printed state
+   marks. Green is confirmed or safe, red is SOS or a problem, and blue means one thing only:
+   her location is coming in now. */
+
 :root {
-    --ink: #14171c;
-    --muted: #5b6270;
-    --line: #e3e5ea;
-    --paper: #ffffff;
-    --page: #f4f5f7;
-    --red: #d1343b;
-    --red-soft: #fdecec;
-    --amber: #a15c00;
-    --amber-soft: #fff4e0;
-    --green: #1f7a4d;
-    --green-soft: #e8f6ee;
-    --blue: #2257c5;
-    --blue-soft: #eaf0fc;
-    color-scheme: light;
+    --ground: #fbfbf9;
+    --raised: #f0f0eb;
+    --ink: #141821;
+    --ink-soft: #4b5263;
+    --rule: #dcddd7;
+    --outline: #767c88;
+    --stamp: #0f7b4b;
+    --alarm: #d7262e;
+    --alarm-fill: #d7262e;
+    --alarm-tint: #fbe8e8;
+    --on-alarm-tint: #8c1219;
+    --live: #1f5eff;
+    --focus: #1f5eff;
+    color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ground: #141821;
+        --raised: #1e2330;
+        --ink: #eeeee9;
+        --ink-soft: #a6abb7;
+        --rule: #2c3240;
+        --outline: #8a909c;
+        --stamp: #4cc38a;
+        --alarm: #ff6b6b;
+        --alarm-tint: #3a1c22;
+        --on-alarm-tint: #ffb8b8;
+        --live: #7fa2ff;
+        --focus: #7fa2ff;
+    }
 }
 
 * {
     box-sizing: border-box;
 }
 
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
 body {
     margin: 0;
-    background: var(--page);
+    background: var(--ground);
     color: var(--ink);
-    font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font: 400 16px/24px Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    letter-spacing: 0.01em;
+}
+
+::selection {
+    background: var(--ink);
+    color: var(--ground);
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
 }
 
 .viewer {
     max-width: 560px;
     margin: 0 auto;
-    padding: 16px 16px 32px;
+    padding: 0 16px 40px;
 }
 
 .brand {
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    min-height: 64px;
+    font-size: 22px;
+    line-height: 28px;
 }
 
-.status {
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-left-width: 6px;
-    border-radius: 12px;
-    padding: 16px;
-}
-
+/* What is happening, in one sentence at headline size. */
 .status h1 {
-    font-size: 1.35rem;
-    line-height: 1.25;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
+    font-size: 28px;
+    line-height: 36px;
+    font-weight: 400;
+    text-wrap: balance;
 }
 
 .status p {
     margin: 0;
+    color: var(--ink-soft);
 }
 
-.status[data-state='alert'],
-.status[data-state='overdue'] {
-    background: var(--red-soft);
-    border-color: var(--red);
+.status[data-state='alert'] h1,
+.status[data-state='overdue'] h1,
+.status[data-state='missing'] h1 {
+    color: var(--alarm);
 }
 
-.status[data-state='watching'] {
-    background: var(--blue-soft);
-    border-color: var(--blue);
+.status[data-state='ended'] h1 {
+    color: var(--stamp);
 }
 
-.status[data-state='ended'] {
-    background: var(--green-soft);
-    border-color: var(--green);
-}
-
-.status[data-state='missing'] {
-    background: var(--amber-soft);
-    border-color: var(--amber);
-}
-
-.status .stale {
-    margin-top: 10px;
-    font-weight: 600;
-    color: var(--amber);
+.stale {
+    margin: 16px 0 0;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--alarm-tint);
+    color: var(--on-alarm-tint);
 }
 
 .map {
-    height: min(55vh, 420px);
-    margin-top: 12px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
+    height: min(52vh, 420px);
+    margin-top: 24px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
     overflow: hidden;
+    background: var(--raised);
 }
 
-.facts {
+/* The slip: one line per fact, a printed mark on the left, the value on the right. */
+.slip {
+    margin: 24px 0 0;
+    border-bottom: 1px solid var(--rule);
+}
+
+.line {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin: 12px 0 0;
+    grid-template-columns: 24px 1fr auto;
+    column-gap: 16px;
+    align-items: start;
+    padding: 16px 0;
+    border-top: 1px solid var(--rule);
 }
 
-.facts div {
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 10px;
+.line::before,
+.line::after {
+    content: '';
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: center;
+    align-self: center;
+    border-radius: 50%;
 }
 
-.facts dt {
-    font-size: 0.8rem;
-    color: var(--muted);
+.line::before {
+    width: 16px;
+    height: 16px;
+    background: var(--stamp);
+    z-index: 1;
 }
 
-.facts dd {
-    margin: 2px 0 0;
-    font-weight: 600;
+.line[data-mark='live']::before {
+    background: var(--live);
+}
+
+.line[data-mark='live']::after {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--live);
+    animation: breathe 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Failed: a hollow red mark, struck through. */
+.line[data-mark='failed']::before {
+    border: 2px solid var(--alarm);
+    background: linear-gradient(135deg, transparent 43%, var(--alarm) 43%, var(--alarm) 57%, transparent 57%);
+}
+
+.line dt {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.line dd {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    text-align: right;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+}
+
+.line[data-mark='failed'] dd {
+    color: var(--alarm);
+}
+
+@keyframes breathe {
+    from {
+        transform: scale(0.7);
+        opacity: 0.7;
+    }
+    to {
+        transform: scale(1.4);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .line[data-mark='live']::after {
+        animation: none;
+        opacity: 0.5;
+    }
 }
 
 .actions {
     display: grid;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: 24px;
 }
 
 .button {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 64px;
+    padding: 8px 24px;
+    border-radius: 12px;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 500;
     text-align: center;
-    padding: 14px 16px;
-    border-radius: 10px;
-    font-weight: 600;
     text-decoration: none;
-    background: var(--paper);
     color: var(--ink);
-    border: 1px solid var(--line);
+    border: 1px solid var(--outline);
+    -webkit-tap-highlight-color: transparent;
 }
 
-.button-danger {
-    background: var(--red);
-    border-color: var(--red);
+.button:active {
+    background: var(--raised);
+}
+
+.button-alarm {
+    background: var(--alarm-fill);
+    border-color: var(--alarm-fill);
     color: #fff;
 }
 
+.button-alarm:active {
+    background: #b81f26;
+}
+
 .note {
-    margin-top: 20px;
-    font-size: 0.875rem;
-    color: var(--muted);
+    margin: 24px 0 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-soft);
+}
+
+.leaflet-container {
+    font: inherit;
+    background: var(--raised);
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+    background: var(--ground);
+    color: var(--ink);
+    border-bottom-color: var(--rule);
+}
+
+.leaflet-touch .leaflet-bar {
+    border-color: var(--rule);
 }
 
 [hidden] {
     display: none !important;
-}
-
-@media (max-width: 380px) {
-    .facts {
-        grid-template-columns: 1fr;
-    }
 }
