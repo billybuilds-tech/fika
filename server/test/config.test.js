@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { loadConfig } from '../src/config.js';
 import { newVaultKey } from '../src/crypto.js';
 
-const production = { NODE_ENV: 'production', PUBLIC_URL: 'https://salama.example', VAULT_KEY: newVaultKey() };
+const production = { NODE_ENV: 'production', PUBLIC_URL: 'https://fika.example', VAULT_KEY: newVaultKey() };
 
 test('development needs no settings', () => {
     const config = loadConfig({});
@@ -14,13 +14,13 @@ test('development needs no settings', () => {
 
 test('production refuses plain http links and a missing vault key', () => {
     assert.doesNotThrow(() => loadConfig(production));
-    assert.throws(() => loadConfig({ ...production, PUBLIC_URL: 'http://salama.example' }), /https/);
+    assert.throws(() => loadConfig({ ...production, PUBLIC_URL: 'http://fika.example' }), /https/);
     assert.throws(() => loadConfig({ ...production, VAULT_KEY: '' }), /VAULT_KEY is required/);
 });
 
 test('refuses a public URL with a path, and a vault key of the wrong size', () => {
-    assert.throws(() => loadConfig({ PUBLIC_URL: 'https://salama.example/app' }), /path/);
-    assert.throws(() => loadConfig({ PUBLIC_URL: 'salama.example' }), /full URL/);
+    assert.throws(() => loadConfig({ PUBLIC_URL: 'https://fika.example/app' }), /path/);
+    assert.throws(() => loadConfig({ PUBLIC_URL: 'fika.example' }), /full URL/);
     assert.throws(() => loadConfig({ VAULT_KEY: 'short' }), /43 characters/);
 });
 

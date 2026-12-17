@@ -1,3 +1,3 @@
-// The app's name, in one place, until the final one is chosen. app.json and the server's
-// text messages carry it too.
-export const BRAND = 'Salama';
+// The app's name in the app's own text. app.json, the server's text messages and the
+// contacts' page carry it too.
+export const BRAND = 'Fika';

@@ -20,7 +20,7 @@ import {
     saveQueue,
 } from './storage';
 
-export const LOCATION_TASK = 'salama-location';
+export const LOCATION_TASK = 'fika-location';
 export const REMINDER_CHANNEL = 'trip-reminders';
 const MINUTE = 60_000;
 const MAX_TRIP_MS = 24 * 60 * MINUTE;

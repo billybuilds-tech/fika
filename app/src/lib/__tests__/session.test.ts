@@ -40,7 +40,7 @@ jest.mock('expo-notifications', () => {
     };
 });
 
-jest.mock('../config', () => ({ API_URL: 'https://salama.example', EMERGENCY: { police: '112', helpline: '116' } }));
+jest.mock('../config', () => ({ API_URL: 'https://fika.example', EMERGENCY: { police: '112', helpline: '116' } }));
 
 jest.mock('../api', () => {
     const actual = jest.requireActual('../api');

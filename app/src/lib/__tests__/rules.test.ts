@@ -64,7 +64,7 @@ describe('PIN', () => {
 });
 
 describe('text messages', () => {
-    const link = 'https://salama.example/v#AAAAAAAAAAAAAAAAAAAAAA.' + 'B'.repeat(43);
+    const link = 'https://fika.example/v#AAAAAAAAAAAAAAAAAAAAAA.' + 'B'.repeat(43);
 
     it('puts the place, the live link and the police number in an SOS', () => {
         const at = new Date(2026, 11, 18, 14, 5).getTime();

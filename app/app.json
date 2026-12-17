@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "Salama",
-    "slug": "salama",
+    "name": "Fika",
+    "slug": "fika",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "tz.co.billybuilds.salama"
+      "bundleIdentifier": "tz.co.billybuilds.fika"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "tz.co.billybuilds.salama",
+      "package": "tz.co.billybuilds.fika",
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -37,12 +37,12 @@
         {
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
-          "locationAlwaysAndWhenInUsePermission": "Salama inatuma mahali ulipo kwa watu wako wa dharura tu, pale unapowasha SOS au safari, hata skrini ikiwa imezimwa.",
-          "locationWhenInUsePermission": "Salama inaweka mahali ulipo kwenye SMS ya SOS unayowatumia watu wako wa dharura."
+          "locationAlwaysAndWhenInUsePermission": "Fika inatuma mahali ulipo kwa watu wako wa dharura tu, pale unapowasha SOS au safari, hata skrini ikiwa imezimwa.",
+          "locationWhenInUsePermission": "Fika inaweka mahali ulipo kwenye SMS ya SOS unayowatumia watu wako wa dharura."
         }
       ],
       "expo-notifications"
     ],
-    "scheme": "salama"
+    "scheme": "fika"
   }
 }

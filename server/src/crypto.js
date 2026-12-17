@@ -13,7 +13,7 @@ export function newVaultKey() {
 // The vault seals what the server must be able to read back later: the phone numbers and the
 // link for a trip, and text messages waiting to be sent. A copy of the database alone does not
 // reveal them; the key lives in the environment, not on the disk.
-const AAD = Buffer.from('salama-vault-v1');
+const AAD = Buffer.from('fika-vault-v1');
 
 export function createVault(keyText) {
     const key = Buffer.from(keyText, 'base64url');

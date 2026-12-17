@@ -4,7 +4,7 @@ import { createVault, hashToken, newVaultKey } from '../src/crypto.js';
 import { openDatabase } from '../src/db.js';
 
 export const MINUTE = 60_000;
-export const PUBLIC_URL = 'https://salama.test';
+export const PUBLIC_URL = 'https://fika.test';
 
 // A server on a free port with a clock the test moves by hand and a fake text message sender.
 export async function start({ dailyLimit = 100, trustProxy = 0 } = {}) {
@@ -65,7 +65,7 @@ export function call(base, path, { method = 'GET', token, body, headers = {} } =
 
 export function seal(key, value, purpose) {
     const nonce = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', key, nonce).setAAD(Buffer.from(`salama-${purpose}-v1`));
+    const cipher = createCipheriv('aes-256-gcm', key, nonce).setAAD(Buffer.from(`fika-${purpose}-v1`));
     const body = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
     return Buffer.concat([nonce, body, cipher.getAuthTag()]).toString('base64url');
 }

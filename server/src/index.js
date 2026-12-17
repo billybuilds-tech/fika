@@ -25,7 +25,7 @@ const timer = setInterval(() => {
 }, 10_000);
 
 server.listen(config.port, config.host, () => {
-    console.log(`Salama server on ${config.publicUrl} (listening on ${config.host}:${config.port})`);
+    console.log(`Fika server on ${config.publicUrl} (listening on ${config.host}:${config.port})`);
 });
 
 function stop() {

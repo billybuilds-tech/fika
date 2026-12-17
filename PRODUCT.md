@@ -39,7 +39,7 @@ Let a woman tell the people she trusts where she is when something goes wrong, a
 - Locations are deleted as soon as the person says they are safe; the session is forgotten a day later.
 - Swahili only in the first version; English may come later.
 - Expo (React Native) for the app, a small Node server, Leaflet and OpenStreetMap for the contacts' map page.
-- Open decision: the product name. "Salama" is a working name; Fika, Ngao, Bega and Nimefika were proposed on 2026-12-18.
+- Name: Fika, chosen by Billy on 2026-12-18 from Fika, Ngao, Bega and Nimefika. It comes from "nimefika salama" and "ufike salama".
 
 ## Brand Commitments
 

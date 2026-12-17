@@ -17,17 +17,17 @@ export const tanzaniaDay = (ms) => day.format(ms);
 
 export function overdueMessage(name, deadline, link) {
     return (
-        `Salama: ${name} alitakiwa kuthibitisha kuwa amefika salama kabla ya saa ${formatClock(deadline)}, ` +
+        `Fika: ${name} alitakiwa kuthibitisha kuwa amefika salama kabla ya saa ${formatClock(deadline)}, ` +
         `lakini hajafanya hivyo. Angalia alipo: ${link} Usipompata, piga 112.`
     );
 }
 
 export function alertMessage(name, link) {
-    return `Salama: ${name} amebonyeza SOS na anahitaji msaada sasa. Angalia alipo: ${link} Kama yuko hatarini, piga 112.`;
+    return `Fika: ${name} amebonyeza SOS na anahitaji msaada sasa. Angalia alipo: ${link} Kama yuko hatarini, piga 112.`;
 }
 
 export function safeMessage(name) {
-    return `Salama: ${name} amethibitisha kuwa yuko salama. Asante kwa kumfuatilia.`;
+    return `Fika: ${name} amethibitisha kuwa yuko salama. Asante kwa kumfuatilia.`;
 }
 
 // Numbers in logs keep the country code and the last two digits only.

@@ -11,7 +11,7 @@ Audience and job: a woman in Tanzania before or during a journey; she starts a t
 
 Constraints: Material 3 structure and native controls on Android; Swahili copy; 48 dp minimum targets, larger for SOS; works with large font settings; light and dark both first-class; no invented claims.
 
-Unresolved: the product name (working name in one constant).
+Name: Fika (chosen 2026-12-18), kept in app/src/lib/brand.ts.
 
 ## Direction contract
 

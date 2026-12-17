@@ -61,8 +61,8 @@ describe('secrets and links', () => {
     });
 
     it('puts the token and key after the #, where the browser keeps them to itself', () => {
-        const link = viewerLink('https://salama.example', { writeToken: 'WRITE_TOKEN_STAYS_ON_THE_PHONE', viewToken: vector.viewToken, key: vector.key });
-        expect(link).toBe(`https://salama.example/v#${vector.viewToken}.${vector.key}`);
+        const link = viewerLink('https://fika.example', { writeToken: 'WRITE_TOKEN_STAYS_ON_THE_PHONE', viewToken: vector.viewToken, key: vector.key });
+        expect(link).toBe(`https://fika.example/v#${vector.viewToken}.${vector.key}`);
         expect(link).not.toContain('WRITE_TOKEN');
     });
 

@@ -3,8 +3,8 @@
 // part of the address that browsers never send to the server.
 
 const PURPOSES = {
-    profile: new TextEncoder().encode('salama-profile-v1'),
-    point: new TextEncoder().encode('salama-point-v1'),
+    profile: new TextEncoder().encode('fika-profile-v1'),
+    point: new TextEncoder().encode('fika-point-v1'),
 };
 
 export function fromBase64url(text) {

@@ -48,13 +48,13 @@ export interface Finished {
 }
 
 const KEYS = {
-    profile: 'salama.profile',
-    pin: 'salama.pin',
-    failures: 'salama.pin.failures',
-    active: 'salama.active',
-    finished: 'salama.finished',
-    pendingEnds: 'salama.pending-ends',
-    queue: 'salama.queue',
+    profile: 'fika.profile',
+    pin: 'fika.pin',
+    failures: 'fika.pin.failures',
+    active: 'fika.active',
+    finished: 'fika.finished',
+    pendingEnds: 'fika.pending-ends',
+    queue: 'fika.queue',
 };
 
 async function readJson<T>(key: string): Promise<T | null> {

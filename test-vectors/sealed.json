@@ -5,11 +5,11 @@
   "profile": {
     "nonce": "BwcHBwcHBwcHBwcH",
     "plaintext": "{\"name\":\"Asha Mussa\"}",
-    "sealed": "BwcHBwcHBwcHBwcHkeFHMgaOVtJ0NFQRGBXb9oe1LeywET3UW7KEEq37-GwoP9uOiQ"
+    "sealed": "BwcHBwcHBwcHBwcHkeFHMgaOVtJ0NFQRGBXb9oe1LeywfPJ8MDYhNSAB6mCVtWZopw"
   },
   "point": {
     "nonce": "CQkJCQkJCQkJCQkJ",
     "plaintext": "{\"lat\":-6.81234,\"lng\":39.28765,\"acc\":12,\"bat\":0.45,\"t\":1766000000000}",
-    "sealed": "CQkJCQkJCQkJCQkJDpgRriMd0aiHfWFwN5eh-1sZm2N7xZH8BzXwTOmXNP4Gu-ueCJE0bu5Z80LJCrmhBbC_GEfiXS8YRjXwtd9CXK1pj7cSFb7mPl3_URQ_1vQeA_qJQA"
+    "sealed": "CQkJCQkJCQkJCQkJDpgRriMd0aiHfWFwN5eh-1sZm2N7xZH8BzXwTOmXNP4Gu-ueCJE0bu5Z80LJCrmhBbC_GEfiXS8YRjXwtd9CXK1pj7cSfhVWPa9k7934wSpHaN7sIA"
   }
 }

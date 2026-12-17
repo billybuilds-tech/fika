@@ -10,7 +10,7 @@ import { fromBase64url, toBase64url } from './base64url';
 export type Purpose = 'profile' | 'point';
 
 const encoder = new TextEncoder();
-const purposeBytes = (purpose: Purpose) => encoder.encode(`salama-${purpose}-v1`);
+const purposeBytes = (purpose: Purpose) => encoder.encode(`fika-${purpose}-v1`);
 
 export function seal(key: Uint8Array, value: unknown, purpose: Purpose, nonce: Uint8Array = getRandomBytes(12)): string {
     if (key.length !== 32 || nonce.length !== 12) throw new Error('Wrong key or nonce size');

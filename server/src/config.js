@@ -8,7 +8,7 @@ function origin(value, name) {
     try {
         url = new URL(value);
     } catch {
-        throw new Error(`${name} must be a full URL such as https://salama.example.com`);
+        throw new Error(`${name} must be a full URL such as https://fika.example.com`);
     }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`${name} must use http or https`);
     if (url.origin !== value.replace(/\/+$/, '')) throw new Error(`${name} must not have a path, query or fragment`);
@@ -52,7 +52,7 @@ export function loadConfig(env = process.env) {
         host: env.HOST || '0.0.0.0',
         port,
         publicUrl,
-        dbPath: env.DB_PATH || 'data/salama.db',
+        dbPath: env.DB_PATH || 'data/fika.db',
         vaultKey,
         trustProxy: whole(env.TRUST_PROXY ?? 0, 'TRUST_PROXY', { max: 5 }),
         sms: {
