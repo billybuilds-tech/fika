@@ -1,0 +1,10 @@
+# Keeps the pinned actions current. npm packages are left out: Expo's packages have to move
+# together with the SDK, so they are upgraded by hand with `npx expo install --fix`.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14

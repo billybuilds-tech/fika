@@ -1,5 +1,7 @@
 # Fika
 
+[![Tests](https://github.com/billybuilds-tech/fika/actions/workflows/test.yml/badge.svg)](https://github.com/billybuilds-tech/fika/actions/workflows/test.yml)
+
 An Android app for women in Tanzania. Her SOS texts the people she trusts with where she is and lets
 them follow her on a map. For an everyday journey, a trip timer texts them if she does not confirm that
 she arrived. The app is in Swahili, and the name comes from *nimefika salama* ("I have arrived
