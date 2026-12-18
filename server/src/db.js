@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS sms_days (
     sent INTEGER NOT NULL
 );
 
--- Messages per phone number per day, by hash, so nobody can use the server to flood one number.
+-- Messages per phone number per day, so nobody can use the server to flood one number. The
+-- number is stored as a keyed hash (vault.tag), which a copy of the database cannot reverse.
 CREATE TABLE IF NOT EXISTS sms_numbers (
     day TEXT NOT NULL,
     number TEXT NOT NULL,

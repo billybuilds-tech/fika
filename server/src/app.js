@@ -391,7 +391,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             log.error(`The daily limit of ${config.sms.dailyLimit} text messages is reached; the ${message.kind} message waits.`);
             return;
         }
-        const to = message.to.filter((n) => db.numberToday(day, hashToken(n)) < LIMITS.smsPerNumberPerDay);
+        const to = message.to.filter((n) => db.numberToday(day, vault.tag(n)) < LIMITS.smsPerNumberPerDay);
         if (to.length === 0) {
             db.sent(row.id);
             log.warn(`The ${message.kind} message was dropped: its numbers had all reached their daily limit.`);
@@ -402,7 +402,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             const accepted = await sms.send(to, message.message);
             db.sent(row.id);
             db.countSms(day, accepted);
-            for (const number of to) db.countNumber(day, hashToken(number));
+            for (const number of to) db.countNumber(day, vault.tag(number));
             log.info(`Sent the ${message.kind} message to ${accepted} number(s).`);
             if (row.session_id === null) return;
             db.markNotified(row.session_id);

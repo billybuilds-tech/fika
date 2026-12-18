@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 
 // Tokens are stored only as SHA-256 hashes. They are 128 or 256 random bits made on the phone,
 // so a plain hash is enough: there is nothing to guess, only a database copy to make useless.
@@ -31,8 +31,15 @@ const AAD = Buffer.from('fika-vault-v1');
 export function createVault(keyText) {
     const key = Buffer.from(keyText, 'base64url');
     if (key.length !== 32) throw new Error('The vault key must be 32 bytes');
+    const tagKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'fika-tag-v1', 32));
 
     return {
+        // A keyed hash for values few enough to try one by one, such as Tanzanian phone numbers.
+        // A plain SHA-256 of a number could be reversed by hashing every possible number; this
+        // one cannot be without the vault key.
+        tag(text) {
+            return createHmac('sha256', tagKey).update(text, 'utf8').digest('base64url');
+        },
         seal(value) {
             const iv = randomBytes(12);
             const cipher = createCipheriv('aes-256-gcm', key, iv).setAAD(AAD);

@@ -252,6 +252,15 @@ describe('text message limits', () => {
         }
     });
 
+    test('counts texts per number under a hash that cannot be checked against every number', async () => {
+        await startTrip();
+        s.clock.now += 31 * MINUTE;
+        await s.tick();
+        const stored = s.db.raw.prepare('SELECT number FROM sms_numbers').all().map((row) => row.number);
+        assert.equal(stored.length, 2);
+        for (const number of ['+255712345678', '+255655000111']) assert.ok(!stored.includes(hashToken(number)));
+    });
+
     test('never writes a full phone number, a token or a link to the log', async () => {
         const { phone } = await startTrip();
         s.clock.now += 31 * MINUTE;
