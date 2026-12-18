@@ -84,6 +84,9 @@ export const cell = 8;
 export const space = { s: cell, m: cell * 2, l: cell * 3, xl: cell * 4, xxl: cell * 6 };
 export const radius = { field: 8, button: 12 };
 
+// Exported for the test that keeps app.json's splash and window colours the same as these.
+export const palettes = { light, dark };
+
 export function useTheme() {
     const dark_ = useColorScheme() === 'dark';
     return { c: dark_ ? dark : light, dark: dark_ };

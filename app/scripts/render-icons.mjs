@@ -1,10 +1,11 @@
 // Renders the app's PNG icons from assets/source/mark.svg with headless Chrome.
-// Usage: node scripts/render-icons.mjs <folder that holds the playwright package>
+// Usage: node scripts/render-icons.mjs <folder that holds the playwright package> [file ...]
+// With file names, only those are drawn again.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
-const [playwrightDir] = process.argv.slice(2);
+const [playwrightDir, ...only] = process.argv.slice(2);
 if (!playwrightDir) throw new Error('Pass the folder that holds the playwright package.');
 const { chromium } = createRequire(join(playwrightDir, 'package.json'))('playwright');
 
@@ -20,11 +21,18 @@ const icons = [
     { file: 'android-icon-foreground.png', size: 1024, scale: 0.8, green: '#0F7B4B', ink: '#141821', ground: null },
     { file: 'android-icon-monochrome.png', size: 1024, scale: 0.8, green: '#FFFFFF', ink: '#FFFFFF', ground: null },
     { file: 'favicon.png', size: 48, scale: 1.6, green: '#0F7B4B', ink: '#141821', ground: SLIP },
+    // The splash screen, on the slip in light mode and on the ink ground in dark mode, so the dark
+    // one takes the dark theme's ink and green (src/ui/theme.ts).
+    { file: 'splash-icon.png', size: 1024, scale: 0.8, green: '#0F7B4B', ink: '#141821', ground: null },
+    { file: 'splash-icon-dark.png', size: 1024, scale: 0.8, green: '#4CC38A', ink: '#EEEEE9', ground: null },
 ];
+for (const file of only) {
+    if (!icons.some((icon) => icon.file === file)) throw new Error(`No icon called ${file}`);
+}
 
 const browser = await chromium.launch({ headless: true, channel: 'chrome' });
 try {
-    for (const icon of icons) {
+    for (const icon of icons.filter((icon) => only.length === 0 || only.includes(icon.file))) {
         const page = await browser.newPage({ viewport: { width: icon.size, height: icon.size }, deviceScaleFactor: 1 });
         const svg = mark.replaceAll('#0F7B4B', icon.green).replaceAll('#141821', icon.ink);
         await page.setContent(`<!doctype html><html><body style="margin:0;background:${icon.ground ?? 'transparent'}">

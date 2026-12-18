@@ -6,6 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#FBFBF9",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "tz.co.billybuilds.fika"
@@ -53,7 +54,25 @@
           ]
         }
       ],
-      "./plugins/sos-shortcut.js"
+      "./plugins/sos-shortcut.js",
+      [
+        "./plugins/night-background.js",
+        {
+          "color": "#141821"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#FBFBF9",
+          "dark": {
+            "image": "./assets/splash-icon-dark.png",
+            "backgroundColor": "#141821"
+          }
+        }
+      ]
     ],
     "scheme": "fika",
     "extra": {

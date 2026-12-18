@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Stack } from 'expo-router';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -28,6 +29,13 @@ export const unstable_settings = { initialRouteName: 'index' };
 
 export default function Root() {
     const { c } = useTheme();
+
+    // The window behind the screens shows during transitions and while the keyboard opens. Android
+    // does not restart Fika when the phone switches between light and dark, so it is set here.
+    useEffect(() => {
+        SystemUI.setBackgroundColorAsync(c.ground).catch(() => {});
+    }, [c.ground]);
+
     // The first screen waits for the saved language, so it never shows in the wrong one first.
     const [ready, setReady] = useState(false);
 
