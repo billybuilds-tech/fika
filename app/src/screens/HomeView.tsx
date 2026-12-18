@@ -56,9 +56,12 @@ export function HomeView({ profile, readiness }: { profile: Profile; readiness: 
             {broken ? (
                 <Button label="Rekebisha kwenye mipangilio" variant="tonal" icon="tune" onPress={() => router.push('/settings')} />
             ) : (
-                <Text variant="bodyMedium" color={c.inkSoft}>
-                    Ukibonyeza SOS, una sekunde 5 za kughairi. Kisha SMS yenye mahali ulipo inafunguliwa tayari kutumwa.
-                </Text>
+                <>
+                    <Text variant="bodyMedium" color={c.inkSoft}>
+                        Ukibonyeza SOS, una sekunde 5 za kughairi. Kisha SMS yenye mahali ulipo inafunguliwa tayari kutumwa.
+                    </Text>
+                    <Button label="Fanya mazoezi bila kutuma SMS" variant="tonal" icon="school" onPress={() => router.push('/practice')} />
+                </>
             )}
         </Screen>
     );

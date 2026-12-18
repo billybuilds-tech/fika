@@ -1,12 +1,14 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as SMS from 'expo-sms';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { type Place, sosMessage } from '../lib/messages';
+import { practice as practiceRun, startPracticeSos } from '../lib/practice';
 import { HAS_SERVER, linkFor, noteSms, quickPlace, startSos } from '../lib/session';
 import { type Active, loadProfile } from '../lib/storage';
 import { Button } from '../ui/Button';
+import { PracticeBanner } from '../ui/PracticeBanner';
 import { Screen, TopBar } from '../ui/Screen';
 import { Text } from '../ui/Text';
 import { space, useTheme } from '../ui/theme';
@@ -16,6 +18,7 @@ const SECONDS = 5;
 // Five seconds to take it back, then the SOS starts and the SMS app opens with the message.
 export default function Sos() {
     const { c } = useTheme();
+    const practice = useLocalSearchParams<{ practice?: string }>().practice === '1';
     const [left, setLeft] = useState(SECONDS);
     const [sending, setSending] = useState(false);
     const [people, setPeople] = useState<number | null>(null);
@@ -24,7 +27,7 @@ export default function Sos() {
     const place = useRef<Promise<Place | null>>(Promise.resolve(null));
 
     useEffect(() => {
-        place.current = quickPlace();
+        if (!practice) place.current = quickPlace();
         loadProfile().then((p) => setPeople(p?.contacts.length ?? 0), () => {});
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
         const timer = setInterval(() => setLeft((n) => n - 1), 1000);
@@ -44,6 +47,14 @@ export default function Sos() {
     async function fire() {
         if (fired.current) return;
         fired.current = true;
+        if (practice) {
+            // From a practice trip, the trip is raised and its live screen is the one below.
+            const raising = practiceRun()?.kind === 'trip';
+            startPracticeSos();
+            if (raising) router.back();
+            else router.replace('/practice-run');
+            return;
+        }
         setSending(true);
         let active: Active | null = null;
         try {
@@ -77,6 +88,7 @@ export default function Sos() {
                 </>
             }
         >
+            {practice ? <PracticeBanner /> : null}
             <View style={styles.center}>
                 {sending ? (
                     <Text variant="headline" color={c.alarm} accessibilityLiveRegion="assertive">

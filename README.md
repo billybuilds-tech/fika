@@ -53,6 +53,13 @@ location keeps going out under a plain notification ("Fika: Inafanya kazi"), and
 contacts that she used the duress PIN and that a message saying she is safe may not be true. Once she
 is safe, she raises an SOS, which brings the alert back into view, and ends it with her own PIN.
 
+### Practice
+
+*Fanya mazoezi* on the home screen runs an SOS or a trip through the same screens, marked as practice,
+without texting, sharing or calling anyone. A practice trip can skip to its deadline to show what
+happens when she does not confirm, and ending a practice run with the duress PIN explains what that
+PIN would have done.
+
 ## Privacy
 
 The phone encrypts each location with AES-256-GCM before sending it, with a key made on the phone. The

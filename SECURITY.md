@@ -92,6 +92,10 @@ page says she used the duress PIN. On every other PIN screen the duress PIN coun
 resets the count of wrong tries the way her own PIN does, so no wait appears afterwards. Setting,
 changing or removing it takes her own PIN, and the two cannot be the same.
 
+Practice runs check the PIN the same way, counting wrong tries and making her wait after five, so
+practice cannot be used to try PINs faster than the real screens allow. A practice run lives only in
+memory and never calls the server, the SMS app or the phone dialler.
+
 ## The contacts' page
 
 The page has a strict Content Security Policy: scripts, styles and requests go only to the server

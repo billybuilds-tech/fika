@@ -5,26 +5,31 @@ import { StyleSheet, View } from 'react-native';
 import { explain, type Problem } from '../lib/errors';
 import { checkPin, pinWait, waitWords } from '../lib/guard';
 import { clock, safeMessage } from '../lib/messages';
+import { asActive, endPractice, extendPractice, practice as practiceRun } from '../lib/practice';
 import { extendTrip, finish, finishUnderDuress, pendingEnds, stopTracking, sync } from '../lib/session';
 import { type Active, forgetEverything, loadActive, loadProfile, type Profile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 import { PinField } from '../ui/PinField';
+import { PracticeBanner } from '../ui/PracticeBanner';
 import { Screen, TopBar } from '../ui/Screen';
 import { Text } from '../ui/Text';
 import { space, useTheme } from '../ui/theme';
 import { useNow } from '../ui/useNow';
 
 type Action = 'finish' | 'extend' | 'wipe';
-type Phase = 'pin' | 'working' | 'failed' | 'tell';
+type Phase = 'pin' | 'working' | 'failed' | 'tell' | 'practice-done';
 
 const EXTEND_MINUTES = 15;
 
 // Everything that switches protection off asks for the PIN here first.
 export default function Pin() {
     const { c } = useTheme();
-    const params = useLocalSearchParams<{ action?: string }>();
+    const params = useLocalSearchParams<{ action?: string; practice?: string }>();
     const action: Action = params.action === 'extend' || params.action === 'wipe' ? params.action : 'finish';
+    // Practice checks the PIN the real way, wrong tries and waits included, so that it can never
+    // be used to try PINs faster. It changes nothing but the practice run.
+    const practice = params.practice === '1' && action !== 'wipe';
     const [active, setActive] = useState<Active | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
     const [pin, setPin] = useState('');
@@ -38,7 +43,12 @@ export default function Pin() {
     const waiting = until > now;
 
     useEffect(() => {
-        loadActive().then(setActive, () => {});
+        if (practice) {
+            const run = practiceRun();
+            setActive(run ? asActive(run) : null);
+        } else {
+            loadActive().then(setActive, () => {});
+        }
         loadProfile().then(setProfile, () => {});
         pinWait().then((ms) => ms > 0 && setUntil(Date.now() + ms), () => {});
     }, []);
@@ -81,6 +91,15 @@ export default function Pin() {
     async function run() {
         setPhase('working');
         setProblem(null);
+        if (practice) {
+            if (action === 'extend') {
+                extendPractice(EXTEND_MINUTES);
+                router.back();
+            } else {
+                setPhase('practice-done');
+            }
+            return;
+        }
         try {
             if (action === 'finish') {
                 const current = await loadActive();
@@ -146,6 +165,37 @@ export default function Pin() {
         router.back();
     }
 
+    if (phase === 'practice-done') {
+        const leave = () => {
+            endPractice();
+            router.dismissAll();
+        };
+        return (
+            <Screen
+                bar={<TopBar title={duress.current ? 'PIN ya hatari' : 'Mazoezi yamekwisha'} />}
+                footer={<Button label="Rudi mwanzo" size={64} onPress={leave} />}
+            >
+                <PracticeBanner />
+                {duress.current ? (
+                    <>
+                        <Text variant="bodyLarge">
+                            Uliandika PIN yako ya hatari. Siku halisi, skrini ingerudi mwanzo kama vile imezimwa, na mtu anayekulazimisha angeona hivyo tu.
+                        </Text>
+                        <Text variant="bodyLarge">
+                            Kwa siri, mahali pako pangeendelea kutumwa na watu wako wangepata SMS kwamba huenda umelazimishwa. Ili kuzima kweli, ungefungua
+                            Fika, ukabonyeza SOS, kisha kuzima kwa PIN yako ya kawaida.
+                        </Text>
+                    </>
+                ) : (
+                    <Text variant="bodyLarge">
+                        Siku halisi, mahali pako pangeacha kutumwa na kufutwa mara moja. Kama watu wako walikuwa wametumiwa SMS, wangepata nyingine
+                        kwamba uko salama.
+                    </Text>
+                )}
+            </Screen>
+        );
+    }
+
     if (phase === 'tell') {
         return (
             <Screen
@@ -194,6 +244,7 @@ export default function Pin() {
                 />
             }
         >
+            {practice ? <PracticeBanner /> : null}
             <Text variant="bodyLarge">{what}</Text>
             <View style={styles.field}>
                 <PinField

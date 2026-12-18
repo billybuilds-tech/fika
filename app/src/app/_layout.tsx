@@ -45,6 +45,8 @@ export default function Root() {
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="change-pin" />
                 <Stack.Screen name="duress-pin" />
+                <Stack.Screen name="practice" />
+                <Stack.Screen name="practice-run" />
             </Stack>
         </SafeAreaProvider>
     );

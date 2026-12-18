@@ -1,14 +1,16 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { locationAccess } from '../lib/device';
 import { explain, type Problem } from '../lib/errors';
 import { clock } from '../lib/messages';
+import { startPracticeTrip } from '../lib/practice';
 import { startTrip } from '../lib/session';
 import { duration } from '../lib/slip';
 import { loadActive, loadProfile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
+import { PracticeBanner } from '../ui/PracticeBanner';
 import { Screen, TopBar } from '../ui/Screen';
 import { Text } from '../ui/Text';
 import { radius, space, useTheme } from '../ui/theme';
@@ -18,12 +20,18 @@ const CHOICES = [15, 30, 45, 60, 90, 120, 180, 240];
 
 export default function Trip() {
     const { c } = useTheme();
+    const practice = useLocalSearchParams<{ practice?: string }>().practice === '1';
     const now = useNow(15_000);
     const [minutes, setMinutes] = useState(30);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<Problem | null>(null);
 
     async function start() {
+        if (practice) {
+            startPracticeTrip(minutes);
+            router.replace('/practice-run');
+            return;
+        }
         setBusy(true);
         setProblem(null);
         try {
@@ -55,6 +63,7 @@ export default function Trip() {
             bar={<TopBar title="Nifuatilie mpaka nifike" back />}
             footer={<Button label="Anza safari" size={64} icon="directions-walk" busy={busy} onPress={start} />}
         >
+            {practice ? <PracticeBanner /> : null}
             <Text variant="bodyLarge" color={c.inkSoft}>
                 Chagua muda unaohitaji kufika. Usipothibitisha kwamba umefika, watu wako watatumiwa SMS yenye link ya kuona ulipo.
             </Text>
@@ -91,7 +100,7 @@ export default function Trip() {
 
             {problem ? <Notice title={problem.title} body={problem.body} /> : null}
 
-            <LocationHint />
+            {practice ? null : <LocationHint />}
         </Screen>
     );
 }

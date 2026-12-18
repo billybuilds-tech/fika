@@ -37,6 +37,7 @@ Let a woman tell the people she trusts where she is when something goes wrong, a
 - Trip ("Nifuatilie mpaka nifike"): a chosen duration; reminders before the deadline; if the person does not confirm in time, the server texts the contacts. It can be extended or turned into an SOS.
 - Stopping an alert or a trip needs the PIN. Wrong tries lock it for longer each time; raising an SOS is never locked.
 - Duress PIN ("PIN ya hatari", added 2026-12-18): typed when ending, the app looks as if it ended, while sharing goes on under a plain notification and the server texts the contacts. Raising an SOS brings it back into view.
+- Practice ("Fanya mazoezi", added 2026-12-18): an SOS or a trip through the same screens, in memory only, marked as practice; nothing is texted, shared or called. The PIN is checked the real way.
 - Locations are deleted as soon as the person says they are safe; the session is forgotten a day later.
 - Swahili only in the first version; English may come later.
 - Expo (React Native) for the app, a small Node server, Leaflet and OpenStreetMap for the contacts' map page.

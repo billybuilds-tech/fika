@@ -5,11 +5,13 @@ import { Share, StyleSheet, View } from 'react-native';
 import { EMERGENCY } from '../lib/config';
 import { dial } from '../lib/device';
 import { clock, sosMessage, tripMessage } from '../lib/messages';
+import { endPractice, skipPractice } from '../lib/practice';
 import { HAS_SERVER, linkFor, noteSms, quickPlace, tripLost } from '../lib/session';
 import { sessionLines, timeLeft, type TrackingMode } from '../lib/slip';
 import type { Active, Profile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
+import { PracticeBanner } from '../ui/PracticeBanner';
 import { Screen, TopBar } from '../ui/Screen';
 import { Slip } from '../ui/Slip';
 import { Text } from '../ui/Text';
@@ -21,13 +23,19 @@ interface Props {
     profile: Profile;
     tracking: TrackingMode;
     refresh: () => void;
+    // A practice run: the same screen, but nothing reaches the outside world.
+    practice?: boolean;
 }
 
-export function ActiveView({ active, profile, tracking, refresh }: Props) {
+export function ActiveView({ active, profile, tracking, refresh, practice = false }: Props) {
     const { c } = useTheme();
     const now = useNow(1000);
     const [texting, setTexting] = useState(false);
     const [problem, setProblem] = useState<{ title: string; body: string } | null>(null);
+    // In practice: what that tap would have done on a real day.
+    const [note, setNote] = useState<string | null>(null);
+    const suffix = practice ? '&practice=1' : '';
+    const call = () => (practice ? setNote(`Siku halisi, hapa ungempigia ${EMERGENCY.police} (Polisi).`) : dial(EMERGENCY.police));
 
     const trip = active.kind === 'trip';
     const alert = active.status === 'alert';
@@ -61,6 +69,10 @@ export function ActiveView({ active, profile, tracking, refresh }: Props) {
     }
 
     async function sendSms() {
+        if (practice) {
+            setNote('Siku halisi, app ya SMS ingefunguka hapa na ujumbe ukiwa tayari. Ungebonyeza Tuma.');
+            return;
+        }
         setProblem(null);
         if (!(await SMS.isAvailableAsync().catch(() => false))) {
             setProblem({ title: 'Simu hii haiwezi kutuma SMS', body: `Piga ${EMERGENCY.police}, au mpigie mtu wako moja kwa moja.` });
@@ -80,6 +92,10 @@ export function ActiveView({ active, profile, tracking, refresh }: Props) {
     }
 
     function shareLink() {
+        if (practice) {
+            setNote('Siku halisi, ungeweza kutuma link hii kwa WhatsApp au njia nyingine hapa.');
+            return;
+        }
         if (!link) return;
         const message = trip && !alert && active.deadline ? tripMessage(profile.name, link, active.deadline) : sosMessage(profile.name, link, null);
         Share.share({ message }).catch(() => {});
@@ -92,9 +108,9 @@ export function ActiveView({ active, profile, tracking, refresh }: Props) {
                 <View style={styles.pair}>
                     <View style={styles.half}>
                         {alert ? (
-                            <Button label={`Piga ${EMERGENCY.police}`} variant="outlined" tone="alarm" size={64} icon="call" onPress={() => dial(EMERGENCY.police)} />
+                            <Button label={`Piga ${EMERGENCY.police}`} variant="outlined" tone="alarm" size={64} icon="call" onPress={call} />
                         ) : (
-                            <Button label="SOS sasa" tone="alarm" size={64} onPress={() => router.push('/sos')} accessibilityHint="Una sekunde 5 za kughairi." />
+                            <Button label="SOS sasa" tone="alarm" size={64} onPress={() => router.push(practice ? '/sos?practice=1' : '/sos')} accessibilityHint="Una sekunde 5 za kughairi." />
                         )}
                     </View>
                     <View style={styles.half}>
@@ -103,13 +119,23 @@ export function ActiveView({ active, profile, tracking, refresh }: Props) {
                             tone="stamp"
                             size={64}
                             icon="check"
-                            onPress={() => router.push('/pin?action=finish')}
+                            onPress={() => router.push(`/pin?action=finish${suffix}`)}
                             accessibilityHint="Utaombwa PIN yako."
                         />
                     </View>
                 </View>
             }
         >
+            {practice ? (
+                <PracticeBanner
+                    note={note}
+                    onLeave={() => {
+                        endPractice();
+                        router.dismissAll();
+                    }}
+                />
+            ) : null}
+
             <View style={styles.hero} accessible accessibilityLabel={`${big}. ${caption}`}>
                 <Text variant="display" color={bigColor} tabular>
                     {big}
@@ -135,11 +161,14 @@ export function ActiveView({ active, profile, tracking, refresh }: Props) {
                     />
                 ) : null}
                 {trip && active.status === 'watching' && !late && !lost ? (
-                    <Button label="Ongeza dakika 15" variant="tonal" icon="more-time" onPress={() => router.push('/pin?action=extend')} />
+                    <Button label="Ongeza dakika 15" variant="tonal" icon="more-time" onPress={() => router.push(`/pin?action=extend${suffix}`)} />
+                ) : null}
+                {practice && trip && active.status === 'watching' && !late ? (
+                    <Button label="Ruka mpaka muda uishe" variant="tonal" icon="fast-forward" onPress={() => skipPractice()} />
                 ) : null}
                 {link && !lost ? <Button label="Shiriki link kwa njia nyingine" variant="tonal" icon="share" onPress={shareLink} /> : null}
                 {!alert ? (
-                    <Button label={`Piga ${EMERGENCY.police} (Polisi)`} variant="text" tone="alarm" icon="call" onPress={() => dial(EMERGENCY.police)} />
+                    <Button label={`Piga ${EMERGENCY.police} (Polisi)`} variant="text" tone="alarm" icon="call" onPress={call} />
                 ) : null}
             </View>
         </Screen>
