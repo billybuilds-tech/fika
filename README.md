@@ -8,8 +8,9 @@ she arrived. She uses the app in Swahili or English, and the texts her contacts 
 open come in the same language. The name comes from *nimefika salama* ("I have arrived safely"),
 which people already text each other at the end of a journey.
 
-The app and its server are written and tested on a computer. The app has not run on a phone yet, and
-nothing is released or deployed; [Status](#status) has the details.
+The app and its server are written and tested on a computer, and an Android build is in
+[Releases](https://github.com/billybuilds-tech/fika/releases). The app has not run on a phone yet and
+no server is deployed; [Status](#status) has the details.
 
 <img src="docs/viewer-sos.jpg" width="300" alt="The page a contact opens during an SOS: a red heading saying Asha Mussa needs help, a button to say they have seen it, a map of her walk up Nelson Mandela Road to the Ubungo junction in Dar es Salaam, the time of her last location, its accuracy, her battery level, the length of the walk, and buttons to call 112, to call her and to get directions to her">
 
@@ -162,7 +163,10 @@ Still to do:
 
 - Run the app on a phone. Background location, the hand-off to the SMS app, the reminders and the SOS
   shortcut on the icon have not been tried on a device.
-- Deploy a server and make a release build.
+
+The APK in [Releases](https://github.com/billybuilds-tech/fika/releases) is built without a server. An
+SOS there opens her SMS app with a map link to where she is. Trips, the duress PIN and live location
+on the contacts' page need a server, which [Running it](#running-it) covers.
 
 It targets Android only and has not been tried on iOS.
 
