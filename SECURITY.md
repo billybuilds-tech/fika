@@ -86,6 +86,10 @@ behind one address, so tight limits would block real people; these only slow dow
   of so few digits would not hold for long at any cost setting.
 - A `fika://` link from outside the app only opens the home screen, and first-run setup refuses to run
   once a PIN exists, so a link cannot reset the PIN.
+- The SOS shortcut on the app's icon opens Fika with `fika-shortcut://sos`, which leads to the SOS
+  countdown once the phone is set up and to the home screen before that. No intent filter claims that
+  scheme, so a web page or a link in a message cannot open it. Another app on the phone can; see
+  [Known limits](#known-limits).
 
 ## The duress PIN
 
@@ -155,6 +159,10 @@ notification, which anyone holding the phone could read.
 11. Anyone with the link can press "Nimeona" under any name. The phone cannot tell who really sent
     it, so a "Juma has seen it" on her screen means only that someone with the link said so. Someone
     with the link who presses first under five made-up names also keeps later names off her slip.
+12. Any app installed on her phone can open the SOS countdown the way the icon's shortcut does, by
+    starting Fika's main activity with `fika-shortcut://sos`. If nobody presses Cancel within five
+    seconds, the SOS starts and the server texts her contacts. Android gives Fika no reliable way to
+    tell the launcher from another app, so the five seconds are the only guard.
 
 ## Dependencies
 

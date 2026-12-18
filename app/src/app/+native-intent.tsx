@@ -1,7 +1,17 @@
-// Links from outside the app (fika://setup, fika://sos and so on) must never reach a screen
-// directly. Opening one starts the app at home, and a link that arrives while it runs is ignored.
-// Without this, a fika:// link could open first-run setup on a phone that is already set up and
-// replace the PIN that guards ending an alert.
-export function redirectSystemPath({ initial }: { path: string; initial: boolean }) {
-    return initial ? '/' : null;
+import { routeFor, SOS_SHORTCUT } from '../lib/shortcut';
+import { loadPin, loadProfile } from '../lib/storage';
+
+// Every link from outside the app passes through here before it reaches a screen. The rules are
+// in lib/shortcut.ts: only the SOS shortcut goes anywhere but home.
+export async function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
+    return routeFor(path, initial, path === SOS_SHORTCUT && (await isSetUp()));
+}
+
+async function isSetUp(): Promise<boolean> {
+    try {
+        const [profile, pin] = await Promise.all([loadProfile(), loadPin()]);
+        return !!profile && !!pin;
+    } catch {
+        return false;
+    }
 }

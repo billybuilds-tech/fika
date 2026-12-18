@@ -22,6 +22,10 @@ Notifications.setNotificationHandler({
     },
 });
 
+// The SOS shortcut opens /sos straight away. Home goes under it, so Cancel and the back button
+// land there as they do when SOS is pressed on home.
+export const unstable_settings = { initialRouteName: 'index' };
+
 export default function Root() {
     const { c } = useTheme();
     // The first screen waits for the saved language, so it never shows in the wrong one first.

@@ -27,6 +27,9 @@ own number, so it works without a data bundle and while the server is down. As s
 reaches the server, Fika texts the same people too, in case her phone was taken before she pressed
 send.
 
+She does not have to open Fika first. On Android, pressing and holding the app's icon shows *SOS*,
+which opens the same countdown.
+
 From then on the phone sends its location about every 10 seconds, encrypted, and the contacts' page
 shows it on the map with the time, the accuracy and her battery level.
 
@@ -148,8 +151,8 @@ duress PIN used offline. The contacts' page has been checked in Chrome.
 
 Still to do:
 
-- Run the app on a phone. Background location, the hand-off to the SMS app and the reminders have not
-  been tried on a device.
+- Run the app on a phone. Background location, the hand-off to the SMS app, the reminders and the SOS
+  shortcut on the icon have not been tried on a device.
 - Deploy a server and make a release build.
 
 It targets Android only and has not been tried on iOS.

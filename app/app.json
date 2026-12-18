@@ -47,7 +47,8 @@
             "./assets/sounds/ring.wav"
           ]
         }
-      ]
+      ],
+      "./plugins/sos-shortcut.js"
     ],
     "scheme": "fika"
   }
