@@ -83,6 +83,10 @@ behind one address, so tight limits would block real people; these only slow dow
   AsyncStorage in plain text. The call's notification shows that name on the lock screen, as a real
   call would. Nothing about a fake call leaves the phone.
 - `allowBackup` is off, so none of this goes into Android backups.
+- The only permissions she is asked for are location, including in the background, and notifications.
+  The build removes the permissions for the camera, the microphone, contacts, drawing over other apps,
+  shared storage and fingerprints, which Expo's template and its libraries would otherwise add
+  (`blockedPermissions` in `app/app.json`).
 - The PIN is 4 to 6 digits, stored as PBKDF2-SHA256 with 20,000 iterations and a random salt. The wait
   after wrong tries is what protects it. Against someone who copied the storage off the phone, a hash
   of so few digits would not hold for long at any cost setting.
