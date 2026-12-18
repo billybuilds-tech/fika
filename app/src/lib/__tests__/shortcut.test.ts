@@ -22,6 +22,8 @@ const plugin = require('../../../plugins/sos-shortcut') as {
     shortcutsXml(pkg: string): string;
     resourceFiles(pkg: string): Record<string, string>;
     addShortcutsMeta(manifest: unknown, pkg: string): unknown;
+    addAlias(manifest: unknown): unknown;
+    guardMainActivity(contents: string, pkg: string): string;
 };
 const appJson = JSON.parse(readFileSync(join(__dirname, '../../../app.json'), 'utf8')).expo;
 const PKG = 'tz.co.billybuilds.fika';
@@ -75,10 +77,10 @@ describe('the Android shortcut plugin', () => {
         expect(plugin.shortcutsXml(PKG)).toContain(`android:data="${SOS_SHORTCUT}"`);
     });
 
-    it('names the activity directly, as a single intent', () => {
+    it('starts the alias that only Fika can start, as a single intent', () => {
         const xml = plugin.shortcutsXml(PKG);
         expect(xml).toContain(`android:targetPackage="${PKG}"`);
-        expect(xml).toContain(`android:targetClass="${PKG}.MainActivity"`);
+        expect(xml).toContain(`android:targetClass="${PKG}.SosShortcut"`);
         expect(xml.match(/<intent\b/g)).toHaveLength(1);
         expect(xml.match(/<shortcut\b/g)).toHaveLength(1);
     });
@@ -110,6 +112,7 @@ describe('the Android shortcut plugin', () => {
         manifest: {
             application: [
                 {
+                    $: { 'android:name': '.MainApplication' },
                     activity: [
                         {
                             $: { 'android:name': name },
@@ -131,5 +134,48 @@ describe('the Android shortcut plugin', () => {
 
     it('refuses to build when the launcher activity is not the one the shortcut opens', () => {
         expect(() => plugin.addShortcutsMeta(manifest('.OtherActivity'), PKG)).toThrow(/MainActivity/);
+    });
+
+    it('adds the alias once, not exported and with no intent filter', () => {
+        const m = manifest('.MainActivity');
+        plugin.addAlias(m);
+        plugin.addAlias(m);
+        expect((m.manifest.application[0] as { 'activity-alias'?: unknown[] })['activity-alias']).toEqual([
+            { $: { 'android:name': '.SosShortcut', 'android:targetActivity': '.MainActivity', 'android:exported': 'false' } },
+        ]);
+    });
+
+    describe('the check in MainActivity', () => {
+        // MainActivity.kt as Expo SDK 58 generates it.
+        const template = readFileSync(join(__dirname, 'fixtures/expo-58-MainActivity.kt'), 'utf8');
+        const guarded = plugin.guardMainActivity(template, PKG);
+
+        it('runs before React Native reads the intent, at start and on a new intent', () => {
+            const create = guarded.indexOf('dropForgedShortcut(intent)\n    super.onCreate(null)');
+            expect(create).toBeGreaterThan(guarded.indexOf('override fun onCreate'));
+            expect(guarded).toMatch(/override fun onNewIntent\(intent: Intent\) \{\n {4}dropForgedShortcut\(intent\)\n {4}super\.onNewIntent\(intent\)/);
+            expect(guarded).toContain('import android.content.Intent\n');
+        });
+
+        it('keeps the address only for the alias, and never for an intent replayed from recent apps', () => {
+            expect(guarded).toContain(`intent.component?.className == "${PKG}.SosShortcut"`);
+            expect(guarded).toContain('Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY');
+            expect(guarded).toContain('data.scheme.equals("fika-shortcut", ignoreCase = true)');
+            expect(guarded).toContain('if (!viaAlias || replayed) intent.setData(null)');
+        });
+
+        it('leaves the rest of the file as it was, and adds itself once', () => {
+            const added = guarded.split('\n').length - template.split('\n').length;
+            expect(added).toBeLessThan(25);
+            expect(guarded).toContain(template.slice(template.indexOf('override fun getMainComponentName')));
+            expect(plugin.guardMainActivity(guarded, PKG)).toBe(guarded);
+        });
+
+        it('refuses to build when the template has changed', () => {
+            expect(() => plugin.guardMainActivity(template.replace('super.onCreate(null)', 'super.onCreate(state)'), PKG)).toThrow(/MainActivity\.kt has changed/);
+            expect(() => plugin.guardMainActivity(template.replace('import android.os.Bundle', 'import android.os.*'), PKG)).toThrow(/MainActivity\.kt has changed/);
+            const withNewIntent = template.replace('override fun getMainComponentName', 'override fun onNewIntent(intent: Intent) {}\n  override fun getMainComponentName');
+            expect(() => plugin.guardMainActivity(withNewIntent, PKG)).toThrow(/onNewIntent/);
+        });
     });
 });

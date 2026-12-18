@@ -3,8 +3,8 @@
 // added to the Android build by plugins/sos-shortcut.js, which uses the same address.
 //
 // No intent filter claims the fika-shortcut scheme (app.json registers only fika), so a web page
-// or a link in a message cannot open it. The shortcut names Fika's activity directly instead,
-// and another app on the phone could do the same: SECURITY.md lists that.
+// or a link in a message cannot open it. Other apps on the phone cannot send it either: the plugin
+// makes MainActivity drop the address unless it came through the shortcut's own alias.
 export const SOS_SHORTCUT = 'fika-shortcut://sos';
 
 // Where a link from outside the app goes. The SOS shortcut opens the countdown on a phone that is

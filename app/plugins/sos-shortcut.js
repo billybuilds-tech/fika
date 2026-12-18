@@ -5,13 +5,21 @@
 // filter claims that scheme, so a browser or a link in a message cannot open it. Android starts a
 // static shortcut with FLAG_ACTIVITY_CLEAR_TASK, so a running app is restarted on the countdown.
 //
+// Other apps on the phone can start MainActivity, which is exported because the launcher needs
+// it. So the shortcut goes through ALIAS, a second name for MainActivity that is not exported:
+// the launcher starts shortcuts as the app that published them, other apps cannot start it at
+// all. MainActivity then drops SHORTCUT_URL from any intent that did not come through ALIAS, and
+// from the old intent Android replays when she reopens Fika from recent apps.
+//
 // Written here rather than taken from a package: it is a few lines of XML, and the app does not
 // need shortcuts that change at run time.
 const fs = require('node:fs');
 const path = require('node:path');
-const { AndroidConfig, withAndroidManifest, withDangerousMod, withStringsXml } = require('expo/config-plugins');
+const { AndroidConfig, withAndroidManifest, withDangerousMod, withMainActivity, withStringsXml } = require('expo/config-plugins');
 
 const SHORTCUT_URL = 'fika-shortcut://sos';
+const SCHEME = 'fika-shortcut';
+const ALIAS = 'SosShortcut';
 const XML_NAME = 'fika_shortcuts';
 const ICON = 'fika_shortcut_sos';
 const LABEL = 'fika_shortcut_sos';
@@ -33,7 +41,7 @@ function shortcutsXml(pkg) {
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="${pkg}"
-            android:targetClass="${pkg}.MainActivity"
+            android:targetClass="${pkg}.${ALIAS}"
             android:data="${SHORTCUT_URL}" />
     </shortcut>
 </shortcuts>
@@ -109,12 +117,70 @@ function addShortcutsMeta(manifest, pkg) {
     return manifest;
 }
 
+// The alias the shortcut starts. Not exported, and with no intent filter, so only Fika itself (and
+// the launcher acting for it) can start it.
+function addAlias(manifest) {
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
+    const aliases = app['activity-alias'] ?? (app['activity-alias'] = []);
+    if (!aliases.some((item) => item.$['android:name'] === `.${ALIAS}`)) {
+        aliases.push({ $: { 'android:name': `.${ALIAS}`, 'android:targetActivity': '.MainActivity', 'android:exported': 'false' } });
+    }
+    return manifest;
+}
+
+// Kotlin added to MainActivity. React Native reads the address from the activity's intent, so the
+// check runs before super.onCreate and super.onNewIntent hand the intent on.
+function guardKotlin(pkg) {
+    return `
+  // Only the SOS shortcut on the icon may open Fika with ${SHORTCUT_URL}. It comes through the
+  // alias ${ALIAS}, which other apps cannot start (see plugins/sos-shortcut.js). Reopening Fika
+  // from recent apps replays the old intent, which must not start a new countdown either.
+  private fun dropForgedShortcut(intent: Intent?) {
+    if (intent == null) return
+    val data = intent.data ?: return
+    if (!data.scheme.equals("${SCHEME}", ignoreCase = true)) return
+    val viaAlias = intent.component?.className == "${pkg}.${ALIAS}"
+    val replayed = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    if (!viaAlias || replayed) intent.setData(null)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    dropForgedShortcut(intent)
+    super.onNewIntent(intent)
+  }
+`;
+}
+
+// Adds the check to the MainActivity.kt that Expo generates. Refuses to build if the file no
+// longer looks the way this expects, rather than leaving the shortcut unguarded.
+function guardMainActivity(contents, pkg) {
+    if (contents.includes('dropForgedShortcut')) return contents;
+    const fail = (what) => {
+        throw new Error(`sos-shortcut: MainActivity.kt has changed (${what}); update guardMainActivity`);
+    };
+    if (/fun onNewIntent\b/.test(contents)) fail('it already overrides onNewIntent');
+    const superCreate = /^([ \t]*)super\.onCreate\((?:null|savedInstanceState)\)\n[ \t]*\}\n/m;
+    const match = contents.match(superCreate);
+    if (!match) fail('no super.onCreate at the end of onCreate');
+    if (!/^import android\.os\.Bundle$/m.test(contents)) fail('no import of android.os.Bundle');
+    return contents
+        .replace(/^import android\.os\.Bundle$/m, 'import android.content.Intent\nimport android.os.Bundle')
+        .replace(superCreate, (all, indent) => `${indent}dropForgedShortcut(intent)\n${all}${guardKotlin(pkg)}`);
+}
+
 function withSosShortcut(config) {
     const pkg = config.android?.package;
     if (!pkg) throw new Error('sos-shortcut: set expo.android.package in app.json');
 
     config = withAndroidManifest(config, (mod) => {
         addShortcutsMeta(mod.modResults, pkg);
+        addAlias(mod.modResults);
+        return mod;
+    });
+
+    config = withMainActivity(config, (mod) => {
+        if (mod.modResults.language !== 'kt') throw new Error('sos-shortcut: MainActivity is not Kotlin');
+        mod.modResults.contents = guardMainActivity(mod.modResults.contents, pkg);
         return mod;
     });
 
@@ -144,3 +210,5 @@ module.exports.SHORTCUT_URL = SHORTCUT_URL;
 module.exports.shortcutsXml = shortcutsXml;
 module.exports.resourceFiles = resourceFiles;
 module.exports.addShortcutsMeta = addShortcutsMeta;
+module.exports.addAlias = addAlias;
+module.exports.guardMainActivity = guardMainActivity;
