@@ -3,11 +3,13 @@ import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import { ApiError, createSession, endSession, moveDeadline, type Notify, raiseAlert, raiseDuress, readState, sendPoints, type ServerState } from './api';
 import { API_URL } from './config';
-import { hashToken, keyBytes, newSecrets, seal, viewerLink, type Secrets } from './crypto';
+import { hashToken, keyBytes, newSecrets, openSealed, seal, viewerLink, type Secrets } from './crypto';
 import { currentLang, type Lang, t } from './i18n';
 import { clock, type Place } from './messages';
+import { cleanName, validName } from './names';
 import type { TrackingMode } from './slip';
 import {
+    type Ack,
     type Active,
     clearActive,
     loadActive,
@@ -46,10 +48,43 @@ const notifyFor = (profile: Profile, secrets: Secrets, lang: Lang): Notify => ({
     lang,
 });
 
-const fromServer = (state: ServerState): Partial<Active> => ({
+// "Nimeona" from her contacts. Anyone with the link can send one, so what is inside is checked:
+// a body that does not open is left out, and a name that breaks the name rule counts as no name.
+// Each name is listed once, at most five of them (as many as she can have contacts), and all
+// those without a name share one line, so a flood of presses cannot fill her screen.
+const MAX_NAMED_ACKS = 5;
+
+function openAcks(secrets: Secrets, list: NonNullable<ServerState['acks']>): Ack[] {
+    const key = keyBytes(secrets);
+    const named = new Set<string>();
+    let unnamed = false;
+    const out: Ack[] = [];
+    for (const item of list.slice(0, 50)) {
+        if (typeof item?.body !== 'string' || !Number.isSafeInteger(item.at)) continue;
+        let name: string;
+        try {
+            const value = openSealed(key, item.body, 'ack') as { name?: unknown } | null;
+            name = typeof value?.name === 'string' && validName(value.name) ? cleanName(value.name) : '';
+        } catch {
+            continue;
+        }
+        if (name) {
+            if (named.has(name.toLowerCase()) || named.size >= MAX_NAMED_ACKS) continue;
+            named.add(name.toLowerCase());
+        } else {
+            if (unnamed) continue;
+            unnamed = true;
+        }
+        out.push({ name, at: item.at });
+    }
+    return out;
+}
+
+const fromServer = (state: ServerState, secrets: Secrets): Partial<Active> => ({
     status: state.status,
     deadline: state.deadline,
     notified: state.notified,
+    ...(Array.isArray(state.acks) ? { acks: openAcks(secrets, state.acks) } : {}),
 });
 
 // Every change to the running session goes through here. It reads the stored session again
@@ -331,7 +366,7 @@ export async function startTrip(profile: Profile, minutes: number): Promise<Acti
             notify: notifyFor(profile, secrets, lang),
         });
         reminders = await scheduleReminders(state.deadline ?? Date.now());
-        active = { ...fresh('trip', secrets), ...fromServer(state), synced: true, reminders, lang };
+        active = { ...fresh('trip', secrets), ...fromServer(state, secrets), synced: true, reminders, lang };
         await saveActive(active);
     } finally {
         starting.delete(token);
@@ -354,7 +389,7 @@ export async function extendTrip(minutes: number): Promise<Active | null> {
     const state = await moveDeadline(active.secrets.writeToken, deadline);
     await cancelReminders(active.reminders);
     const reminders = await scheduleReminders(state.deadline ?? deadline);
-    return patch(active.secrets.writeToken, () => ({ ...fromServer(state), reminders }));
+    return patch(active.secrets.writeToken, () => ({ ...fromServer(state, active.secrets), reminders }));
 }
 
 // From a trip to an SOS: the server texts the trip's contacts too, if it can be reached.
@@ -367,7 +402,7 @@ export async function escalate(active: Active): Promise<Active> {
     if (raised.synced) {
         try {
             const state = await raiseAlert(token);
-            return (await patch(token, () => fromServer(state))) ?? raised;
+            return (await patch(token, () => fromServer(state, active.secrets))) ?? raised;
         } catch {
             // The person's own text message is the way out here.
         }
@@ -463,7 +498,7 @@ async function runSync(): Promise<Active | null> {
                 notifies = false;
             }
             // A trip raised to SOS stays an SOS whatever an older answer says.
-            if (!(await patch(token, (current) => ({ ...fromServer(state), status: current.status, synced: true, notifies })))) return null;
+            if (!(await patch(token, (current) => ({ ...fromServer(state, current.secrets), status: current.status, synced: true, notifies })))) return null;
         } catch {
             return loadActive();
         }
@@ -495,7 +530,7 @@ async function runSync(): Promise<Active | null> {
             // Next sync.
         }
         return patch(token, (current) => ({
-            ...fromServer(state),
+            ...fromServer(state, current.secrets),
             // The phone's SOS stands even when an older answer from the server says otherwise.
             status: current.status === 'alert' ? 'alert' : state.status,
             ...(batch.length > 0 ? { lastSentAt: Date.now() } : {}),

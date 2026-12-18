@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 // What the server keeps. Locations arrive already encrypted by the phone (points.body), and the
-// server has no key for them. Who to text (sessions.notify) and waiting text messages are sealed
+// server has no key for them. Neither does it for acks.body, which the contacts' page seals. Who to text (sessions.notify) and waiting text messages are sealed
 // with the vault.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
@@ -33,6 +33,16 @@ CREATE TABLE IF NOT EXISTS points (
     received_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS points_session ON points (session_id, id);
+
+-- A contact pressed "Nimeona" ("I have seen it") on the page. The body holds the name they gave,
+-- sealed in their browser with the session key, so only her phone and the page can read it.
+CREATE TABLE IF NOT EXISTS acks (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    received_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS acks_session ON acks (session_id, id);
 
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY,
@@ -108,6 +118,10 @@ export function openDatabase(path) {
         end: sql(`UPDATE sessions SET status = 'ended', notify = NULL, ended_at = ?, updated_at = ?
                   WHERE id = ? AND status <> 'ended'`),
         dropPoints: sql('DELETE FROM points WHERE session_id = ?'),
+        addAck: sql('INSERT INTO acks (session_id, body, received_at) VALUES (?, ?, ?)'),
+        acks: sql('SELECT body, received_at FROM acks WHERE session_id = ? ORDER BY id'),
+        countAcks: sql('SELECT COUNT(*) AS n FROM acks WHERE session_id = ?'),
+        dropAcks: sql('DELETE FROM acks WHERE session_id = ?'),
         notified: sql('UPDATE sessions SET notified = 1 WHERE id = ?'),
         enqueue: sql('INSERT INTO outbox (session_id, payload, recipients, next_at, created_at) VALUES (?, ?, ?, ?, ?)'),
         cancelOutbox: sql('DELETE FROM outbox WHERE session_id = ?'),
@@ -160,8 +174,18 @@ export function openDatabase(path) {
         pointsAfter: (sessionId, after, limit) => q.pointsAfter.all(sessionId, after, limit),
         latestPoints: (sessionId, limit) => q.latestPoints.all(sessionId, limit).reverse(),
         setDeadline: (id, deadline, now) => q.setDeadline.run(deadline, now, id).changes === 1,
-        setAlert: (id, now) => q.setAlert.run(now, id).changes === 1,
-        setDuress: (id, now) => q.setDuress.run(now, id).changes === 1,
+        // A trip that ran out becoming an SOS, or the duress PIN, is news. Contacts who said they
+        // had seen what came before are asked again, so "seen" on her phone means seen this.
+        setAlert: (id, now) => transaction(() => {
+            const changed = q.setAlert.run(now, id).changes === 1;
+            if (changed) q.dropAcks.run(id);
+            return changed;
+        }),
+        setDuress: (id, now) => transaction(() => {
+            const changed = q.setDuress.run(now, id).changes === 1;
+            if (changed) q.dropAcks.run(id);
+            return changed;
+        }),
         dueTrips: (now) => q.due.all(now),
         markOverdue: (id, now) => q.markOverdue.run(now, id).changes === 1,
         end(id, now) {
@@ -169,11 +193,21 @@ export function openDatabase(path) {
                 const changed = q.end.run(now, now, id).changes === 1;
                 if (changed) {
                     q.dropPoints.run(id);
+                    q.dropAcks.run(id);
                     q.cancelOutbox.run(id);
                 }
                 return changed;
             });
         },
+        // Adds an ack unless the session already has `max`. Returns whether it was added.
+        addAck(sessionId, body, now, max) {
+            return transaction(() => {
+                if (q.countAcks.get(sessionId).n >= max) return false;
+                q.addAck.run(sessionId, body, now);
+                return true;
+            });
+        },
+        acks: (sessionId) => q.acks.all(sessionId).map((a) => ({ at: a.received_at, body: a.body })),
         markNotified: (id) => q.notified.run(id),
         enqueue: (sessionId, payload, recipients, now) => q.enqueue.run(sessionId, payload, recipients, now, now),
         dueOutbox: (now, limit) => q.dueOutbox.all(now, limit),

@@ -1,4 +1,4 @@
-import { importKey, openSealed, parseFragment, validPoint } from './seal.js';
+import { cleanName, importKey, openSealed, parseFragment, seal, toBase64url, validName, validPoint } from './seal.js';
 
 const FAST_MS = 5000;
 const SLOW_MS = 30000;
@@ -67,6 +67,35 @@ let ring = null;
 let dot = null;
 let latest = null;
 let lastData = null;
+// "Nimeona" from the contacts, opened: [{ name, at }]. Each sealed body is opened once.
+let acks = [];
+const opened = new Map();
+// What this tab last said "Nimeona" to, and when: { phase, at }. Kept in sessionStorage so a
+// reload does not offer the button again. A new situation (an SOS after a trip ran out, or the
+// duress PIN) has a new phase, and the button comes back.
+let acked = null;
+let ackSlot = null;
+const phaseOf = (data) => `${data.status}${data.duress ? '+duress' : ''}`;
+
+async function loadAcked() {
+    try {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(link.viewToken));
+        ackSlot = `fika.ack.${toBase64url(new Uint8Array(digest)).slice(0, 16)}`;
+        const saved = JSON.parse(sessionStorage.getItem(ackSlot) ?? 'null');
+        if (typeof saved?.phase === 'string' && Number.isSafeInteger(saved.at)) acked = saved;
+    } catch {
+        // No storage: the button shows again after a reload.
+    }
+}
+
+function rememberAck(phase, at) {
+    acked = { phase, at };
+    try {
+        if (ackSlot) sessionStorage.setItem(ackSlot, JSON.stringify(acked));
+    } catch {
+        // Kept for this page only.
+    }
+}
 
 function schedule(ms) {
     clearTimeout(timer);
@@ -96,7 +125,120 @@ function drawMap(points) {
     if (!map.getBounds().pad(-0.2).contains(here)) map.panTo(here);
 }
 
+// The same rule as on her phone: each name once, at most five, and one line for all those
+// without a name.
+async function openAcks(list) {
+    const out = [];
+    const named = new Set();
+    let unnamed = false;
+    for (const a of Array.isArray(list) ? list.slice(0, 50) : []) {
+        if (typeof a?.body !== 'string' || !Number.isSafeInteger(a.at)) continue;
+        if (!opened.has(a.body)) {
+            let value = null;
+            try {
+                const name = cleanName((await openSealed(key, a.body, 'ack'))?.name);
+                value = validName(name) ? name : '';
+            } catch {
+                // Does not open with this key: not shown.
+            }
+            opened.set(a.body, value);
+        }
+        const value = opened.get(a.body);
+        if (value === null) continue;
+        if (value) {
+            if (named.has(value.toLowerCase()) || named.size >= 5) continue;
+            named.add(value.toLowerCase());
+        } else {
+            if (unnamed) continue;
+            unnamed = true;
+        }
+        out.push({ name: value, at: a.at });
+    }
+    return out;
+}
+
+function renderAcks(data) {
+    const open = data.status === 'alert' || data.status === 'overdue';
+    $('ack').hidden = !open;
+    if (!open) return;
+    $('ack-list').replaceChildren(
+        ...acks.map((a) => {
+            const line = document.createElement('div');
+            line.className = 'line';
+            line.dataset.mark = 'done';
+            const dt = document.createElement('dt');
+            dt.textContent = a.name ? t(`${a.name} ameona`, `${a.name} has seen it`) : t('Mtu mwenye link ameona', 'Someone with the link has seen it');
+            const dd = document.createElement('dd');
+            dd.textContent = clock.format(a.at);
+            line.append(dt, dd);
+            return line;
+        })
+    );
+    $('ack-list').hidden = acks.length === 0;
+    const done = acked?.phase === phaseOf(data);
+    $('ack-form').hidden = done;
+    $('ack-thanks').hidden = !done;
+    const thanks = done
+        ? t(`Asante. Ulibonyeza "Nimeona" saa ${clock.format(acked.at)}.`, `Thank you. You pressed "I have seen it" at ${clock.format(acked.at)}.`)
+        : '';
+    // A status line: changed only when the words change, so it is not read out on every poll.
+    if ($('ack-thanks').textContent !== thanks) $('ack-thanks').textContent = thanks;
+}
+
+function ackProblem(text) {
+    $('ack-problem').hidden = !text;
+    $('ack-problem').textContent = text ?? '';
+}
+
+async function sendAck() {
+    if ($('ack-send').disabled) return;
+    const given = cleanName($('ack-name').value);
+    if (given && !validName(given)) {
+        ackProblem(t('Andika jina kwa herufi tu, bila namba wala alama.', 'Use letters only, with no numbers or symbols.'));
+        return;
+    }
+    $('ack-send').disabled = true;
+    ackProblem(null);
+    try {
+        const response = await fetch('/api/view/ack', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${link.viewToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ack: await seal(key, { name: given }, 'ack') }),
+            cache: 'no-store',
+        });
+        if (response.status === 201) {
+            if (lastData) rememberAck(phaseOf(lastData), Date.now());
+            acks = await openAcks((await response.json()).acks);
+            if (lastData) render(lastData);
+            return;
+        }
+        const code = (await response.json().catch(() => null))?.error;
+        if (code === 'not_alert') {
+            ackProblem(t('Hali imebadilika. Angalia juu.', 'Things have changed. See above.'));
+            schedule(0);
+        } else if (code === 'too_many') {
+            ackProblem(t('Watu wengi wameshabonyeza hapa. Mpigie simu badala yake.', 'Many people have already pressed this. Call them instead.'));
+        } else if (response.status === 429) {
+            ackProblem(t('Subiri kidogo, kisha jaribu tena.', 'Wait a moment, then try again.'));
+        } else {
+            ackProblem(t('Haikutumwa. Jaribu tena.', 'It did not go through. Try again.'));
+        }
+    } catch {
+        ackProblem(t('Hakuna mtandao. Jaribu tena.', 'No connection. Try again.'));
+    } finally {
+        $('ack-send').disabled = false;
+    }
+}
+
+$('ack-send').addEventListener('click', () => {
+    sendAck();
+});
+$('ack-name').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') sendAck();
+});
+
 function render(data) {
+    renderAcks(data);
     const who = name || t('Mtu wako', 'Your contact');
     const deadline = data.deadline ? clock.format(data.deadline) : '';
 
@@ -227,6 +369,7 @@ async function update() {
         }
     }
     if (fresh.length > 0) latest = fresh[fresh.length - 1];
+    acks = await openAcks(data.acks);
     lastData = data;
     render(data);
     if (data.status === 'ended') return null;
@@ -273,7 +416,7 @@ if (!link) {
     importKey(link.key).then(
         (imported) => {
             key = imported;
-            poll();
+            loadAcked().finally(poll);
         },
         () => showBoth(BROKEN.sw, BROKEN.en)
     );

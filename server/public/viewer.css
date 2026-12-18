@@ -241,6 +241,76 @@ body {
     background: #b81f26;
 }
 
+/* "Nimeona": the contact's answer, right under the headline. */
+.ack {
+    display: grid;
+    gap: 16px;
+    margin-top: 24px;
+}
+
+.ack .slip {
+    margin: 0;
+}
+
+.ack-form {
+    display: grid;
+    gap: 8px;
+}
+
+.field {
+    display: grid;
+    gap: 4px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-soft);
+}
+
+.field input {
+    min-height: 56px;
+    padding: 0 16px;
+    border: 1px solid var(--outline);
+    border-radius: 8px;
+    background: var(--ground);
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+}
+
+button.button {
+    width: 100%;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.button-stamp,
+button.button-stamp {
+    background: var(--stamp);
+    border-color: var(--stamp);
+    color: var(--ground);
+}
+
+.button-stamp:active {
+    background: var(--stamp);
+    opacity: 0.85;
+}
+
+.button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.hint {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-soft);
+}
+
+.hint-alarm {
+    color: var(--alarm);
+}
+
 .note {
     margin: 24px 0 0;
     font-size: 14px;

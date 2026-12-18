@@ -76,6 +76,7 @@ describe('the duress PIN', () => {
             notified: false,
             duress: true,
             endedAt: null,
+            acks: [],
         });
 
         await s.tick();

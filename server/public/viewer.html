@@ -24,6 +24,21 @@
             <p id="detail"></p>
         </section>
 
+        <!-- "Nimeona": a contact tells her, and the other contacts, that they have seen the alert. -->
+        <section id="ack" class="ack" hidden>
+            <dl id="ack-list" class="slip" hidden></dl>
+            <div id="ack-form" class="ack-form">
+                <label class="field">
+                    <span data-en="Your name, so they know who saw it (optional)">Jina lako, ajue ni nani ameona (si lazima)</span>
+                    <input id="ack-name" type="text" maxlength="40" autocomplete="name" autocapitalize="words" spellcheck="false">
+                </label>
+                <button id="ack-send" class="button button-stamp" type="button" data-en="I have seen it, I am on it">Nimeona, ninashughulikia</button>
+                <p class="hint" data-en="Their phone will show that you saw it, and so will this page for others who have the link.">Simu yake itaonyesha kwamba umeona, na ukurasa huu utawaonyesha wengine wenye link hii pia.</p>
+            </div>
+            <p id="ack-thanks" class="hint" role="status" hidden></p>
+            <p id="ack-problem" class="hint hint-alarm" role="alert" hidden></p>
+        </section>
+
         <p id="stale" class="stale" role="status" hidden></p>
 
         <div id="map" class="map" hidden></div>

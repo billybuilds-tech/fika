@@ -7,7 +7,8 @@ import { fromBase64url, toBase64url } from './base64url';
 // and a key that only the phone and the link hold. The server keeps the result and cannot open
 // it. The format matches server/public/seal.js and test-vectors/sealed.json.
 
-export type Purpose = 'profile' | 'point';
+// ack: a contact's "Nimeona", sealed by the contacts' page and opened here.
+export type Purpose = 'profile' | 'point' | 'ack';
 
 const encoder = new TextEncoder();
 const purposeBytes = (purpose: Purpose) => encoder.encode(`fika-${purpose}-v1`);
@@ -19,6 +20,13 @@ export function seal(key: Uint8Array, value: unknown, purpose: Purpose, nonce: U
     out.set(nonce);
     out.set(body, nonce.length);
     return toBase64url(out);
+}
+
+export function openSealed(key: Uint8Array, sealed: string, purpose: Purpose): unknown {
+    const bytes = fromBase64url(sealed);
+    if (bytes.length < 12 + 16) throw new Error('Too short');
+    const plain = gcm(key, bytes.subarray(0, 12), purposeBytes(purpose)).decrypt(bytes.subarray(12));
+    return JSON.parse(new TextDecoder().decode(plain));
 }
 
 export function hashToken(token: string): string {

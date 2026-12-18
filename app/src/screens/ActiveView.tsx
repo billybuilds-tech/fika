@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import * as SMS from 'expo-sms';
-import { useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Share, StyleSheet, View } from 'react-native';
 import { EMERGENCY } from '../lib/config';
 import { dial } from '../lib/device';
 import { t } from '../lib/i18n';
@@ -49,6 +50,21 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
     const link = linkFor(active);
     const phones = profile.contacts.map((p) => p.phone);
     const lines = sessionLines(active, { contacts: phones.length, tracking, server: HAS_SERVER });
+
+    // A contact pressed "Nimeona": a buzz and, with a screen reader, the words, while she has
+    // this screen open. No notification, which anyone holding the phone could read.
+    const acks = active.acks ?? [];
+    const seen = useRef(acks.length);
+    useEffect(() => {
+        if (acks.length > seen.current && !practice) {
+            const newest = acks[acks.length - 1];
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            AccessibilityInfo.announceForAccessibility(
+                newest.name ? t(`${newest.name} ameona`, `${newest.name} has seen it`) : t('Mtu mwenye link ameona', 'Someone with the link has seen it')
+            );
+        }
+        seen.current = acks.length;
+    }, [acks, practice]);
 
     // The one number that matters, at display size.
     let big: string;

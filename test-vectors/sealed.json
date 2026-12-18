@@ -12,6 +12,11 @@
     "plaintext": "{\"lat\":-6.81234,\"lng\":39.28765,\"acc\":12,\"bat\":0.45,\"t\":1766000000000}",
     "sealed": "CQkJCQkJCQkJCQkJDpgRriMd0aiHfWFwN5eh-1sZm2N7xZH8BzXwTOmXNP4Gu-ueCJE0bu5Z80LJCrmhBbC_GEfiXS8YRjXwtd9CXK1pj7cSfhVWPa9k7934wSpHaN7sIA"
   },
+  "ack": {
+    "nonce": "CwsLCwsLCwsLCwsL",
+    "plaintext": "{\"name\":\"Mama Asha\"}",
+    "sealed": "CwsLCwsLCwsLCwsLrznjEfLu8KvEfpf7SXvL11n1S820H-gVHvtaaMLEMbMa4gC7"
+  },
   "view": {
     "note": "viewToken = first 16 bytes of SHA-256(\"fika-view-v1\" || writeToken bytes)",
     "writeToken": "ISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",

@@ -45,9 +45,16 @@ export interface Active {
     duress?: boolean;
     // The screens show no running session, though it runs. Cleared when she raises an SOS.
     hidden?: boolean;
+    // Contacts who said on the page that they have seen the alert. name is '' when they gave none.
+    acks?: Ack[];
     // The language of the server's texts and the contacts' page, fixed when the session starts.
     // A sync can run with no screen open, before the saved language has been read.
     lang?: Lang;
+}
+
+export interface Ack {
+    name: string;
+    at: number;
 }
 
 // The last session that ended, kept so the home screen can say how it went. Times only.

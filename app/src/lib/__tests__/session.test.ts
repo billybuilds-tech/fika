@@ -63,6 +63,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as api from '../api';
 import { fromBase64url } from '../base64url';
+import { seal } from '../crypto';
 import { ApiError, type ServerState } from '../api';
 import { checkPin } from '../guard';
 import { setLang } from '../i18n';
@@ -305,6 +306,72 @@ describe('a trip the server lost', () => {
 
         await sync();
         expect(mocked.createSession).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('"Nimeona" from her contacts', () => {
+    const sealAck = (key: string, value: unknown) => seal(fromBase64url(key), value, 'ack');
+
+    it('is opened with the session key and kept on the session, once per name', async () => {
+        const sos = await startSos();
+        const key = sos.secrets.key;
+        mocked.createSession.mockResolvedValue(
+            state({
+                acks: [
+                    { at: 1000, body: sealAck(key, { name: ' Juma  Ali ' }) },
+                    { at: 2000, body: sealAck(key, { name: '' }) },
+                    { at: 3000, body: sealAck(key, { name: 'juma ali' }) },
+                    // Someone with the link sent a name that breaks the rule: shown as no name.
+                    { at: 4000, body: sealAck(key, { name: 'call 0712345678' }) },
+                ],
+            })
+        );
+        await sync();
+        expect((await loadActive())?.acks).toEqual([
+            { name: 'Juma Ali', at: 1000 },
+            { name: '', at: 2000 },
+        ]);
+    });
+
+    it('lists at most five names and one line for everyone who gave none, however many press', async () => {
+        const sos = await startSos();
+        const names = ['Asha', 'Bahati', 'Chausiku', 'Dotto', 'Eliya', 'Faraji', 'Gift'];
+        mocked.createSession.mockResolvedValue(
+            state({
+                acks: [
+                    ...Array.from({ length: 30 }, (_, i) => ({ at: i, body: sealAck(sos.secrets.key, { name: '' }) })),
+                    ...names.map((name, i) => ({ at: 100 + i, body: sealAck(sos.secrets.key, { name }) })),
+                ],
+            })
+        );
+        await sync();
+        expect((await loadActive())?.acks).toEqual([{ name: '', at: 0 }, ...names.slice(0, 5).map((name, i) => ({ name, at: 100 + i }))]);
+    });
+
+    it('leaves out what does not open with the key, or is not an ack', async () => {
+        const sos = await startSos();
+        const other = fromBase64url(sos.secrets.key).map((b) => b ^ 1);
+        mocked.createSession.mockResolvedValue(
+            state({
+                acks: [
+                    { at: 1000, body: seal(other, { name: 'Mama' }, 'ack') },
+                    { at: 2000, body: seal(fromBase64url(sos.secrets.key), { name: 'Mama' }, 'point') },
+                    { at: 3000, body: 'not sealed at all' },
+                ],
+            })
+        );
+        await sync();
+        expect((await loadActive())?.acks).toEqual([]);
+    });
+
+    it('keeps what it had when an older server sends none', async () => {
+        const sos = await startSos();
+        mocked.createSession.mockResolvedValue(state({ acks: [{ at: 1000, body: sealAck(sos.secrets.key, { name: 'Mama' }) }] }));
+        await sync();
+        const { acks: _gone, ...older } = state();
+        mocked.readState.mockResolvedValue(older);
+        await sync();
+        expect((await loadActive())?.acks).toEqual([{ name: 'Mama', at: 1000 }]);
     });
 });
 

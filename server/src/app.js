@@ -16,6 +16,8 @@ export const LIMITS = Object.freeze({
     viewPoints: 500,
     sealedPoint: 600,
     sealedProfile: 1200,
+    sealedAck: 400,
+    acksPerSession: 50,
     contacts: 5,
     minTripMs: 5 * MINUTE,
     maxTripMs: 24 * HOUR,
@@ -28,7 +30,9 @@ export const LIMITS = Object.freeze({
 // Per address. Mobile networks in Tanzania put many phones behind one address, so these are
 // loose on purpose: they slow down a script, they must not stop a real person. An SOS never
 // depends on this server anyway, the phone texts the contacts itself.
-const RATES = { create: [120, HOUR], view: [600, MINUTE], failed: [120, MINUTE] };
+// "Nimeona" is counted per session and address, so that contacts who share a carrier's address
+// never use up each other's allowance.
+const RATES = { create: [120, HOUR], view: [600, MINUTE], ack: [10, HOUR], failed: [120, MINUTE] };
 
 const WRITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const VIEW_TOKEN = /^[A-Za-z0-9_-]{22}$/;
@@ -138,6 +142,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         notified: s.notified === 1,
         duress: s.duress === 1,
         endedAt: s.ended_at,
+        acks: db.acks(s.id),
     });
 
     function checkDeadline(value, time) {
@@ -302,14 +307,32 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         return json(res, 200, state(db.sessionById(session.id)));
     }
 
-    function view(req, res, url, ip) {
-        limit('view', ip);
+    function viewed(req, ip) {
         const token = bearer(req, VIEW_TOKEN);
         const session = token ? db.sessionByView(hashToken(token)) : null;
         if (!session) {
             limit('failed', ip);
             fail(404, 'not_found');
         }
+        return session;
+    }
+
+    // A contact says they have seen the alert. Only while there is something to see: an SOS or a
+    // trip that ran out. Her phone shows it on its next sync, and the other contacts on the page.
+    async function acknowledge(req, res, ip) {
+        const session = viewed(req, ip);
+        const body = await readJson(req);
+        if (!sealed(body.ack, LIMITS.sealedAck)) fail(400, 'bad_ack');
+        if (session.status !== 'alert' && session.status !== 'overdue') fail(409, 'not_alert');
+        limit('ack', `${session.id} ${ip}`);
+        if (!db.addAck(session.id, body.ack, now(), LIMITS.acksPerSession)) fail(409, 'too_many');
+        log.info(`Session ${session.id} was acknowledged by a contact.`);
+        return json(res, 201, { acks: db.acks(session.id) });
+    }
+
+    function view(req, res, url, ip) {
+        limit('view', ip);
+        const session = viewed(req, ip);
         const after = Number(url.searchParams.get('after') ?? 0);
         if (!Number.isSafeInteger(after) || after < 0) fail(400, 'bad_after');
 
@@ -328,6 +351,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             endedAt: session.ended_at,
             profile: session.profile,
             points: points.map((p) => ({ id: p.id, at: p.received_at, body: p.body })),
+            acks: db.acks(session.id),
         });
     }
 
@@ -336,6 +360,10 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         if (path === '/api/view') {
             if (req.method !== 'GET') fail(405, 'method', { Allow: 'GET' });
             return view(req, res, url, ip);
+        }
+        if (path === '/api/view/ack') {
+            if (req.method !== 'POST') fail(405, 'method', { Allow: 'POST' });
+            return acknowledge(req, res, ip);
         }
         if (path !== '/api/session' && path !== '/api/session/points') fail(404, 'not_found');
 

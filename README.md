@@ -38,6 +38,13 @@ confirmed by then, the server texts her contacts a link to her last locations. T
 the server, so they are told even if her phone was taken, switched off or ran out of battery. She can
 add 15 minutes, or turn the trip into an SOS, which has the server text them at once.
 
+### Nimeona
+
+During an SOS, or once a trip has run out, a contact can press *Nimeona, ninashughulikia* ("I have
+seen it, I am on it") on the page and add their name. Her phone lists who has seen it and when, and
+the other contacts see the same list on the page, so they know someone is already acting. The page
+encrypts the name with the session key, so the server cannot read it.
+
 ### Ending
 
 Ending an SOS or a trip takes her PIN, so whoever holds her phone cannot quietly switch it off. After

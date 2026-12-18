@@ -20,6 +20,7 @@ When she starts an SOS or a trip, the phone makes the session's secrets. The ser
 - The write token, 256 random bits, goes with every request from the phone and proves the session
   is hers.
 - The key, 256 random bits, encrypts her name, the language of the contacts' page and her locations.
+  The contacts' page uses the same key to seal a contact's "Nimeona" (see below).
 - The view token is the first 128 bits of SHA-256(`fika-view-v1` || write token).
 
 The link her contacts get is `https://<server>/v#<view token>.<key>`. Browsers do not send the part
@@ -32,8 +33,8 @@ view token was made from the write token. Someone who has only the link cannot w
 token, so they cannot register the session before her phone does and take it over.
 
 Each encrypted value is a fresh 96-bit random nonce, the AES-256-GCM ciphertext and its tag. The
-associated data is `fika-profile-v1` for her name and language and `fika-point-v1` for a location, so a location
-cannot be passed off as a name or the other way round. The phone uses
+associated data is `fika-profile-v1` for her name and language, `fika-point-v1` for a location and
+`fika-ack-v1` for a "Nimeona", so one kind cannot be passed off as another. The phone uses
 [@noble/ciphers](https://github.com/paulmillr/noble-ciphers) and the contacts' page uses Web Crypto.
 Both test suites open the sample in [`test-vectors/sealed.json`](test-vectors/sealed.json), which keeps
 the two sides on the same format.
@@ -45,6 +46,7 @@ the two sides on the same format.
 | Session: kind, status, deadline, times | Plain | 24 hours after it ends, or after 7 days without a location |
 | Her name and the language of the contacts' page | Encrypted with the session key | With the session |
 | Locations, at most the newest 5,000 | Encrypted with the session key | As soon as she ends |
+| "Nimeona" from contacts, at most 50, each with the name they typed, if any | Encrypted with the session key | As soon as she ends, when a trip that ran out becomes an SOS, or when the duress PIN is used |
 | Who to text: her name, up to five numbers, the link, the language of the texts | Encrypted with `VAULT_KEY` | When she ends |
 | Whether she used the duress PIN | Plain | With the session |
 | Text messages waiting to go out | Encrypted with `VAULT_KEY` | When sent, or when the session ends |
@@ -104,6 +106,22 @@ server serves its own copy of Leaflet, so no other site supplies code to the pag
 carries `X-Robots-Tag: noindex`, `robots.txt` disallows everything, and the referrer policy is
 `strict-origin`.
 
+During an SOS, or once a trip has run out, a contact can press "Nimeona" ("I have seen it") and type
+their name. The page seals it with the session key before sending it, so the server stores a name it
+cannot read. The server accepts one only while the session is an alert or overdue. It keeps at most 50
+per session and takes 10 an hour per session from one address. A mobile network often gives many
+phones one address, and counting per session keeps people following other sessions from using up her
+contacts' allowance. Requests refused for a wrong link, a malformed body or the wrong status do not
+count.
+When a trip that ran out becomes an SOS, or she uses the duress PIN, the server deletes what contacts
+pressed before, because they saw a different situation. The page remembers a press while its tab stays
+open and shows the button again when the situation changes.
+
+Her phone opens each press, drops any that do not open, and shows a name only if it follows the same
+rule as her own name, so a name cannot carry a link or a number. The phone and the page show at most
+five names and one line for presses without a name. The phone shows them on the slip and buzzes; it does not raise a
+notification, which anyone holding the phone could read.
+
 ## Known limits
 
 1. While a session runs, the server can read her locations. It holds the link, encrypted with
@@ -131,6 +149,9 @@ carries `X-Robots-Tag: noindex`, `robots.txt` disallows everything, and the refe
     notification while locations go out with the screen off, so a plain "Fika" notification stays,
     and someone who knows the app may notice it. Without a network, her contacts hear nothing until
     the phone reaches the server.
+11. Anyone with the link can press "Nimeona" under any name. The phone cannot tell who really sent
+    it, so a "Juma has seen it" on her screen means only that someone with the link said so. Someone
+    with the link who presses first under five made-up names also keeps later names off her slip.
 
 ## Dependencies
 

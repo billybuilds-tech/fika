@@ -67,6 +67,26 @@ describe('the live slip', () => {
     });
 });
 
+describe('"Nimeona" on the slip', () => {
+    const acks = [
+        { name: 'Juma', at: base.startedAt + 60_000 },
+        { name: '', at: base.startedAt + 120_000 },
+    ];
+
+    it('lists each contact who has seen the alert, at the time they said so', () => {
+        const lines = sessionLines({ ...base, acks }, facts).filter((l) => l.key.startsWith('ack'));
+        expect(lines.map((l) => [l.text, l.time, l.mark])).toEqual([
+            ['Juma ameona', acks[0].at, 'done'],
+            ['Mtu mwenye link ameona', acks[1].at, 'done'],
+        ]);
+    });
+
+    it('says nothing of them while a trip is still running', () => {
+        const watching = { ...base, kind: 'trip' as const, status: 'watching' as const, deadline: base.startedAt + 30 * 60_000, acks };
+        expect(sessionLines(watching, facts).some((l) => l.key.startsWith('ack'))).toBe(false);
+    });
+});
+
 describe('the readiness slip', () => {
     const ready = { contacts: ['Mama'], pin: true, location: 'always' as const, notifications: true, server: true, pendingEnds: 0, finished: null };
 

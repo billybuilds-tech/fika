@@ -9,6 +9,9 @@ export interface ServerState {
     // The session was ended with the duress PIN, and the server knows.
     duress: boolean;
     endedAt: number | null;
+    // Contacts who pressed "Nimeona" on the page, sealed with the session key. Missing from a
+    // server older than the feature.
+    acks?: { at: number; body: string }[];
 }
 
 export class ApiError extends Error {

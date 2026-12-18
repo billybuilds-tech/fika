@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fromBase64url, toBase64url } from '../base64url';
-import { hashToken, newSecrets, sameText, seal, viewerLink, viewTokenFor } from '../crypto';
+import { hashToken, newSecrets, openSealed, sameText, seal, viewerLink, viewTokenFor } from '../crypto';
 
 jest.mock('expo-crypto', () => ({
     getRandomBytes: (n: number) => new Uint8Array(require('node:crypto').randomBytes(n)),
@@ -27,6 +27,14 @@ describe('sealing', () => {
     it('refuses a key or nonce of the wrong size', () => {
         expect(() => seal(new Uint8Array(16), {}, 'point')).toThrow();
         expect(() => seal(new Uint8Array(32), {}, 'point', new Uint8Array(8))).toThrow();
+    });
+
+    it('opens a "Nimeona" sealed by the contacts\' page, and only as one', () => {
+        const key = fromBase64url(vector.key);
+        expect(openSealed(key, vector.ack.sealed, 'ack')).toEqual(JSON.parse(vector.ack.plaintext));
+        expect(() => openSealed(key, vector.ack.sealed, 'point')).toThrow();
+        expect(() => openSealed(new Uint8Array(32), vector.ack.sealed, 'ack')).toThrow();
+        expect(() => openSealed(key, 'AAAA', 'ack')).toThrow();
     });
 });
 

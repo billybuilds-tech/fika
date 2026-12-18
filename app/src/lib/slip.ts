@@ -105,6 +105,19 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
         );
     }
 
+    // Contacts who pressed "Nimeona" on the page: someone is on it.
+    if (a.status === 'alert' || a.status === 'overdue') {
+        (a.acks ?? []).forEach((ack, i) => {
+            lines.push({
+                key: `ack-${i}`,
+                mark: 'done',
+                time: ack.at,
+                text: ack.name ? t(`${ack.name} ameona`, `${ack.name} has seen it`) : t('Mtu mwenye link ameona', 'Someone with the link has seen it'),
+                detail: i === 0 ? t('Amebonyeza "Nimeona" kwenye ukurasa wa ramani.', 'They pressed "I have seen it" on the map page.') : undefined,
+            });
+        });
+    }
+
     if (!facts.server) {
         lines.push({
             key: 'link',
