@@ -7,6 +7,7 @@ import { t } from '../lib/i18n';
 import { readinessLines, type Readiness } from '../lib/slip';
 import type { Profile } from '../lib/storage';
 import { Button, IconButton } from '../ui/Button';
+import { PlannedCallLine } from '../ui/FakeCall';
 import { Screen, TopBar } from '../ui/Screen';
 import { Slip } from '../ui/Slip';
 import { Text } from '../ui/Text';
@@ -67,6 +68,14 @@ export function HomeView({ profile, readiness }: { profile: Profile; readiness: 
                     <Button label={t('Fanya mazoezi bila kutuma SMS', 'Practise without sending texts')} variant="tonal" icon="school" onPress={() => router.push('/practice')} />
                 </>
             )}
+            <PlannedCallLine />
+            <Button
+                label={t('Simu ya uongo', 'Fake call')}
+                note={t('Simu yako italia, upate sababu ya kuondoka', 'Your phone rings, so you have a reason to leave')}
+                variant="tonal"
+                icon="phone-callback"
+                onPress={() => router.push('/fake-call')}
+            />
         </Screen>
     );
 }

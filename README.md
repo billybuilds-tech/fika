@@ -69,6 +69,15 @@ without texting, sharing or calling anyone. A practice trip can skip to its dead
 happens when she does not confirm, and ending a practice run with the duress PIN explains what that
 PIN would have done.
 
+### Simu ya uongo
+
+*Simu ya uongo* ("fake call"), on the home screen and during a trip, makes her phone ring with a name
+she picks, after 10 seconds to 5 minutes, so she has a reason to step away. Nobody is called and
+nothing reaches the server. If Fika is open, the call screen comes up. If the screen is off or another
+app is in front, a notification rings with the same tune, and tapping it opens the call. Fika does not
+ask to set exact alarms, so with the phone asleep Android may ring it a little late. The tune is our
+own, made from sine waves by `app/scripts/render-ring.mjs`.
+
 ## Privacy
 
 The phone encrypts each location with AES-256-GCM before sending it, with a key made on the phone. The

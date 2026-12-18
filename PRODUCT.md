@@ -38,6 +38,7 @@ Let a woman tell the people she trusts where she is when something goes wrong, a
 - Stopping an alert or a trip needs the PIN. Wrong tries lock it for longer each time; raising an SOS is never locked.
 - Duress PIN ("PIN ya hatari", added 2026-12-18): typed when ending, the app looks as if it ended, while sharing goes on under a plain notification and the server texts the contacts. Raising an SOS brings it back into view.
 - "Nimeona" (added 2026-12-18): during an SOS or an overdue trip, a contact presses "Nimeona, ninashughulikia" on the map page, with their name if they like. Her phone and the other contacts' pages show who has seen it and when. No notification on her phone, only the slip and a buzz.
+- Fake call ("Simu ya uongo", added 2026-12-18): her phone rings after 10 seconds to 5 minutes with a name she chose, so she has a reason to leave. Nothing is sent to anyone. With the screen off, a notification rings instead, and tapping it opens the call.
 - Practice ("Fanya mazoezi", added 2026-12-18): an SOS or a trip through the same screens, in memory only, marked as practice; nothing is texted, shared or called. The PIN is checked the real way.
 - Locations are deleted as soon as the person says they are safe; the session is forgotten a day later.
 - Swahili or English, chosen in the first setup step and in settings (English added 2026-12-18). The texts the server sends and the contacts' page come in the language she chose; messages shown before the page knows it come in both.

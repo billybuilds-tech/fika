@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { ApiError, createSession, endSession, moveDeadline, type Notify, raiseAlert, raiseDuress, readState, sendPoints, type ServerState } from './api';
 import { API_URL } from './config';
 import { hashToken, keyBytes, newSecrets, openSealed, seal, viewerLink, type Secrets } from './crypto';
+import { prepareCallChannels } from './fakecall';
 import { currentLang, type Lang, t } from './i18n';
 import { clock, type Place } from './messages';
 import { cleanName, validName } from './names';
@@ -257,6 +258,7 @@ export async function prepareNotifications() {
         name: t('Vikumbusho vya safari', 'Trip reminders'),
         importance: Notifications.AndroidImportance.HIGH,
     });
+    await prepareCallChannels();
 }
 
 async function scheduleReminders(deadline: number): Promise<string[]> {

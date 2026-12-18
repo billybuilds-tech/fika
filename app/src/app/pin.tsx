@@ -3,6 +3,7 @@ import * as SMS from 'expo-sms';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { explain, type Problem } from '../lib/errors';
+import { cancelCall } from '../lib/fakecall';
 import { checkPin, pinWait, waitWords } from '../lib/guard';
 import { t, useLang } from '../lib/i18n';
 import { clock, safeMessage } from '../lib/messages';
@@ -160,6 +161,7 @@ export default function Pin() {
                     return;
                 }
                 await stopTracking();
+                await cancelCall();
                 await forgetEverything();
                 router.dismissAll();
                 router.replace('/setup');

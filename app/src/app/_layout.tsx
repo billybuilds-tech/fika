@@ -3,18 +3,23 @@ import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { isCallNotification, restoreCall, ringIfDue } from '../lib/fakecall';
 import { prepareNotifications, resumeTracking, sync } from '../lib/session';
 import { loadLang } from '../lib/storage';
+import { FakeCallHost } from '../ui/FakeCall';
 import { useTheme } from '../ui/theme';
 
-// Trip reminders show even while the app is open.
+// Trip reminders show even while the app is open. A fake call that comes due with the app in
+// front rings on the call screen instead of as a notification.
 Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-    }),
+    handleNotification: async (notification) => {
+        const front = AppState.currentState === 'active';
+        if (isCallNotification(notification) && front) {
+            await ringIfDue(Date.now(), true).catch(() => {});
+            return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+        }
+        return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
+    },
 });
 
 export default function Root() {
@@ -37,6 +42,7 @@ export default function Root() {
             });
         };
         wake();
+        restoreCall().catch(() => {});
         const sub = AppState.addEventListener('change', (state) => {
             if (state === 'active') wake();
         });
@@ -58,7 +64,9 @@ export default function Root() {
                 <Stack.Screen name="duress-pin" />
                 <Stack.Screen name="practice" />
                 <Stack.Screen name="practice-run" />
+                <Stack.Screen name="fake-call" />
             </Stack>
+            <FakeCallHost />
         </SafeAreaProvider>
     );
 }

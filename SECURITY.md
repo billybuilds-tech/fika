@@ -77,6 +77,9 @@ behind one address, so tight limits would block real people; these only slow dow
 - Her name, her contacts, the PIN hash and the running session's tokens and key are kept with
   `expo-secure-store`, which encrypts them with a key from the Android Keystore. Locations waiting to
   be sent sit in AsyncStorage, already encrypted, next to her choice of language in plain text.
+- A planned fake call (the caller's name and the time) and the last caller's name she typed sit in
+  AsyncStorage in plain text. The call's notification shows that name on the lock screen, as a real
+  call would. Nothing about a fake call leaves the phone.
 - `allowBackup` is off, so none of this goes into Android backups.
 - The PIN is 4 to 6 digits, stored as PBKDF2-SHA256 with 20,000 iterations and a random salt. The wait
   after wrong tries is what protects it. Against someone who copied the storage off the phone, a hash

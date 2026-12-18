@@ -40,7 +40,14 @@
           "locationWhenInUsePermission": "Fika inaweka mahali ulipo kwenye SMS ya SOS unayowatumia watu wako wa dharura."
         }
       ],
-      "expo-notifications"
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/ring.wav"
+          ]
+        }
+      ]
     ],
     "scheme": "fika"
   }

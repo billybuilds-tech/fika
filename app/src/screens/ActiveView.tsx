@@ -12,6 +12,7 @@ import { HAS_SERVER, linkFor, noteSms, quickPlace, tripLost } from '../lib/sessi
 import { sessionLines, timeLeft, type TrackingMode } from '../lib/slip';
 import type { Active, Profile } from '../lib/storage';
 import { Button } from '../ui/Button';
+import { PlannedCallLine } from '../ui/FakeCall';
 import { Notice } from '../ui/Notice';
 import { PracticeBanner } from '../ui/PracticeBanner';
 import { Screen, TopBar } from '../ui/Screen';
@@ -204,6 +205,14 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
                     <Button label={t('Ruka mpaka muda uishe', 'Skip to when time runs out')} variant="tonal" icon="fast-forward" onPress={() => skipPractice()} />
                 ) : null}
                 {link && !lost ? <Button label={t('Shiriki link kwa njia nyingine', 'Share the link another way')} variant="tonal" icon="share" onPress={shareLink} /> : null}
+                <PlannedCallLine />
+                <Button
+                    label={t('Simu ya uongo', 'Fake call')}
+                    note={t('Simu yako italia, upate sababu ya kuondoka', 'Your phone rings, so you have a reason to leave')}
+                    variant="tonal"
+                    icon="phone-callback"
+                    onPress={() => router.push('/fake-call')}
+                />
                 {!alert ? (
                     <Button label={t(`Piga ${EMERGENCY.police} (Polisi)`, `Call ${EMERGENCY.police} (Police)`)} variant="text" tone="alarm" icon="call" onPress={call} />
                 ) : null}

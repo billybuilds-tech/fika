@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ApiError } from '../lib/api';
 import { locationAccess } from '../lib/device';
 import { explain, type Problem } from '../lib/errors';
@@ -11,11 +11,12 @@ import { startTrip } from '../lib/session';
 import { duration } from '../lib/slip';
 import { loadActive, loadProfile } from '../lib/storage';
 import { Button } from '../ui/Button';
+import { Choices } from '../ui/Choices';
 import { Notice } from '../ui/Notice';
 import { PracticeBanner } from '../ui/PracticeBanner';
 import { Screen, TopBar } from '../ui/Screen';
 import { Text } from '../ui/Text';
-import { radius, space, useTheme } from '../ui/theme';
+import { space, useTheme } from '../ui/theme';
 import { useNow } from '../ui/useNow';
 
 const CHOICES = [15, 30, 45, 60, 90, 120, 180, 240];
@@ -83,26 +84,7 @@ export default function Trip() {
                 )}
             </Text>
 
-            <View style={styles.grid} accessibilityRole="radiogroup">
-                {CHOICES.map((m) => {
-                    const on = m === minutes;
-                    return (
-                        <View key={m} style={[styles.chip, { borderColor: on ? c.ink : c.outline, backgroundColor: on ? c.ink : 'transparent' }]}>
-                            <Pressable
-                                onPress={() => setMinutes(m)}
-                                android_ripple={{ color: on ? c.rippleOnFill : c.ripple }}
-                                accessibilityRole="radio"
-                                accessibilityState={{ checked: on }}
-                                style={styles.chipPress}
-                            >
-                                <Text variant="labelLarge" color={on ? c.ground : c.ink}>
-                                    {duration(m)}
-                                </Text>
-                            </Pressable>
-                        </View>
-                    );
-                })}
-            </View>
+            <Choices options={CHOICES.map((m) => ({ value: m, label: duration(m) }))} value={minutes} onChange={setMinutes} />
 
             <View style={[styles.when, { borderColor: c.rule }]} accessible accessibilityLabel={`${confirmBy} ${clock(now + minutes * 60_000)}`}>
                 <Text variant="bodyMedium" color={c.inkSoft}>
@@ -144,8 +126,5 @@ function LocationHint() {
 }
 
 const styles = StyleSheet.create({
-    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-    chip: { flexBasis: '47%', flexGrow: 1, borderWidth: 1, borderRadius: radius.field, overflow: 'hidden' },
-    chipPress: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.m },
     when: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: space.m },
 });
