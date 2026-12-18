@@ -9,7 +9,9 @@ if (!playwrightDir) throw new Error('Pass the folder that holds the playwright p
 const { chromium } = createRequire(join(playwrightDir, 'package.json'))('playwright');
 
 const SLIP = '#FBFBF9';
-const mark = readFileSync(new URL('../assets/source/mark.svg', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->\s*/, '');
+// The file opens with a comment about the mark; only the <svg> element after it is drawn.
+const source = readFileSync(new URL('../assets/source/mark.svg', import.meta.url), 'utf8');
+const mark = source.slice(source.indexOf('<svg'));
 
 // scale: how much of the canvas the mark fills; green and ink: its two colours (both white for
 // the monochrome icon Android tints itself); ground: null for transparent.
