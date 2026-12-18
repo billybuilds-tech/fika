@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { lockoutMs, pinMatches } from './pin';
 import { loadDuressPin, loadFailures, loadPin, saveFailures } from './storage';
 
@@ -5,10 +6,12 @@ import { loadDuressPin, loadFailures, loadPin, saveFailures } from './storage';
 // acts on it; everywhere else it counts as wrong.
 export type PinCheck = { ok: true; duress: boolean } | { ok: false; waitMs: number };
 
-// "sekunde 30" or "dakika 4", for the wait after wrong tries.
+// "sekunde 30" or "dakika 4" ("30 seconds", "4 minutes"), for the wait after wrong tries.
 export function waitWords(ms: number): string {
     const s = Math.ceil(ms / 1000);
-    return s < 60 ? `sekunde ${s}` : `dakika ${Math.ceil(s / 60)}`;
+    if (s < 60) return t(`sekunde ${s}`, s === 1 ? '1 second' : `${s} seconds`);
+    const m = Math.ceil(s / 60);
+    return t(`dakika ${m}`, m === 1 ? '1 minute' : `${m} minutes`);
 }
 
 // How long until the next try is allowed, so the screen can say it before anyone types.

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { explain, type Problem } from '../lib/errors';
 import { checkPin, pinWait, waitWords } from '../lib/guard';
+import { t, useLang } from '../lib/i18n';
 import { clock, safeMessage } from '../lib/messages';
 import { asActive, endPractice, extendPractice, practice as practiceRun } from '../lib/practice';
 import { extendTrip, finish, finishUnderDuress, pendingEnds, stopTracking, sync } from '../lib/session';
@@ -25,6 +26,7 @@ const EXTEND_MINUTES = 15;
 // Everything that switches protection off asks for the PIN here first.
 export default function Pin() {
     const { c } = useTheme();
+    useLang();
     const params = useLocalSearchParams<{ action?: string; practice?: string }>();
     const action: Action = params.action === 'extend' || params.action === 'wipe' ? params.action : 'finish';
     // Practice checks the PIN the real way, wrong tries and waits included, so that it can never
@@ -54,19 +56,30 @@ export default function Pin() {
     }, []);
 
     const trip = active?.kind === 'trip' && active.status !== 'alert';
-    const title = action === 'extend' ? `Ongeza dakika ${EXTEND_MINUTES}` : action === 'wipe' ? 'Futa data yote' : trip ? 'Nimefika salama' : 'Niko salama';
+    const title =
+        action === 'extend'
+            ? t(`Ongeza dakika ${EXTEND_MINUTES}`, `Add ${EXTEND_MINUTES} minutes`)
+            : action === 'wipe'
+              ? t('Futa data yote', 'Delete all data')
+              : trip
+                ? t('Nimefika salama', 'I arrived safely')
+                : t('Niko salama', 'I am safe');
+    const newDeadline = clock(Math.max(active?.deadline ?? Date.now(), Date.now()) + EXTEND_MINUTES * 60_000);
     const what =
         action === 'extend'
-            ? `Muda mpya utakuwa kabla ya saa ${clock(Math.max(active?.deadline ?? Date.now(), Date.now()) + EXTEND_MINUTES * 60_000)}.`
+            ? t(`Muda mpya utakuwa kabla ya saa ${newDeadline}.`, `The new time to confirm by is ${newDeadline}.`)
             : action === 'wipe'
-              ? 'Jina lako, watu wako wa dharura na PIN vitafutwa kwenye simu hii. Utaanza upya.'
+              ? t(
+                    'Jina lako, watu wako wa dharura na PIN vitafutwa kwenye simu hii. Utaanza upya.',
+                    'Your name, emergency contacts and PIN will be deleted from this phone. You will start over.'
+                )
               : trip
-                ? 'Safari itaisha na mahali pako pataacha kutumwa.'
-                : 'SOS itazimwa na mahali pako pataacha kutumwa.';
+                ? t('Safari itaisha na mahali pako pataacha kutumwa.', 'The trip will end and your location will stop going out.')
+                : t('SOS itazimwa na mahali pako pataacha kutumwa.', 'The SOS will be turned off and your location will stop going out.');
 
     async function submit() {
         if (waiting || pin.length < 4) {
-            if (!waiting) setError('Andika PIN yako ya tarakimu 4 hadi 6.');
+            if (!waiting) setError(t('Andika PIN yako ya tarakimu 4 hadi 6.', 'Enter your PIN of 4 to 6 digits.'));
             return;
         }
         setPhase('working');
@@ -79,7 +92,7 @@ export default function Pin() {
                 setUntil(Date.now() + result.waitMs);
                 setError(null);
             } else {
-                setError('PIN si sahihi. Jaribu tena.');
+                setError(t('PIN si sahihi. Jaribu tena.', 'Wrong PIN. Try again.'));
             }
             return;
         }
@@ -123,8 +136,11 @@ export default function Pin() {
                     // A session hidden by the duress PIN must not show itself here.
                     setProblem(
                         running.hidden
-                            ? { title: 'Imeshindikana kufuta data', body: 'Jaribu tena baadaye.' }
-                            : { title: 'Maliza SOS au safari kwanza', body: 'Data haiwezi kufutwa wakati mahali pako panatumwa.' }
+                            ? { title: t('Imeshindikana kufuta data', 'Could not delete the data'), body: t('Jaribu tena baadaye.', 'Try again later.') }
+                            : {
+                                  title: t('Maliza SOS au safari kwanza', 'End the SOS or trip first'),
+                                  body: t('Data haiwezi kufutwa wakati mahali pako panatumwa.', 'The data cannot be deleted while your location is going out.'),
+                              }
                     );
                     setPhase('failed');
                     return;
@@ -134,8 +150,11 @@ export default function Pin() {
                 if ((await pendingEnds()) > 0) await sync().catch(() => null);
                 if ((await pendingEnds()) > 0) {
                     setProblem({
-                        title: 'Subiri mtandao urudi',
-                        body: 'Bado tunaiambia huduma kwamba uko salama. Ukifuta data sasa, watu wako wanaweza kutumiwa SMS bila sababu.',
+                        title: t('Subiri mtandao urudi', 'Wait for the connection to come back'),
+                        body: t(
+                            'Bado tunaiambia huduma kwamba uko salama. Ukifuta data sasa, watu wako wanaweza kutumiwa SMS bila sababu.',
+                            'We are still telling the service that you are safe. If you delete the data now, your contacts may get a text for nothing.'
+                        ),
                     });
                     setPhase('failed');
                     return;
@@ -172,24 +191,31 @@ export default function Pin() {
         };
         return (
             <Screen
-                bar={<TopBar title={duress.current ? 'PIN ya hatari' : 'Mazoezi yamekwisha'} />}
-                footer={<Button label="Rudi mwanzo" size={64} onPress={leave} />}
+                bar={<TopBar title={duress.current ? t('PIN ya hatari', 'Duress PIN') : t('Mazoezi yamekwisha', 'Practice over')} />}
+                footer={<Button label={t('Rudi mwanzo', 'Back to the start')} size={64} onPress={leave} />}
             >
                 <PracticeBanner />
                 {duress.current ? (
                     <>
                         <Text variant="bodyLarge">
-                            Uliandika PIN yako ya hatari. Siku halisi, skrini ingerudi mwanzo kama vile imezimwa, na mtu anayekulazimisha angeona hivyo tu.
+                            {t(
+                                'Uliandika PIN yako ya hatari. Siku halisi, skrini ingerudi mwanzo kama vile imezimwa, na mtu anayekulazimisha angeona hivyo tu.',
+                                'You typed your duress PIN. On a real day, the screen would go back to the start as if everything were off, and whoever is forcing you would see only that.'
+                            )}
                         </Text>
                         <Text variant="bodyLarge">
-                            Kwa siri, mahali pako pangeendelea kutumwa na watu wako wangepata SMS kwamba huenda umelazimishwa. Ili kuzima kweli, ungefungua
-                            Fika, ukabonyeza SOS, kisha kuzima kwa PIN yako ya kawaida.
+                            {t(
+                                'Kwa siri, mahali pako pangeendelea kutumwa na watu wako wangepata SMS kwamba huenda umelazimishwa. Ili kuzima kweli, ungefungua Fika, ukabonyeza SOS, kisha kuzima kwa PIN yako ya kawaida.',
+                                'In secret, your location would keep going out and your contacts would get a text saying you may have been forced. To really turn it off, you would open Fika, press SOS, then turn it off with your usual PIN.'
+                            )}
                         </Text>
                     </>
                 ) : (
                     <Text variant="bodyLarge">
-                        Siku halisi, mahali pako pangeacha kutumwa na kufutwa mara moja. Kama watu wako walikuwa wametumiwa SMS, wangepata nyingine
-                        kwamba uko salama.
+                        {t(
+                            'Siku halisi, mahali pako pangeacha kutumwa na kufutwa mara moja. Kama watu wako walikuwa wametumiwa SMS, wangepata nyingine kwamba uko salama.',
+                            'On a real day, your location would stop going out and be deleted at once. If your contacts had been texted, they would get another text saying you are safe.'
+                        )}
                     </Text>
                 )}
             </Screen>
@@ -199,16 +225,19 @@ export default function Pin() {
     if (phase === 'tell') {
         return (
             <Screen
-                bar={<TopBar title="Uko salama" titleColor={c.stamp} />}
+                bar={<TopBar title={t('Uko salama', 'You are safe')} titleColor={c.stamp} />}
                 footer={
                     <>
-                        <Button label="Tuma SMS: niko salama" tone="stamp" size={64} icon="sms" onPress={tellThem} />
-                        <Button label="Hapana, rudi mwanzo" variant="text" onPress={() => router.back()} />
+                        <Button label={t('Tuma SMS: niko salama', 'Text them: I am safe')} tone="stamp" size={64} icon="sms" onPress={tellThem} />
+                        <Button label={t('Hapana, rudi mwanzo', 'No, back to the start')} variant="text" onPress={() => router.back()} />
                     </>
                 }
             >
                 <Text variant="bodyLarge">
-                    Watu wako walipata SMS ya SOS kutoka kwako. Watumie SMS kwamba uko salama ili wasiendelee kuwa na wasiwasi.
+                    {t(
+                        'Watu wako walipata SMS ya SOS kutoka kwako. Watumie SMS kwamba uko salama ili wasiendelee kuwa na wasiwasi.',
+                        'Your contacts got an SOS text from you. Text them that you are safe so they stop worrying.'
+                    )}
                 </Text>
             </Screen>
         );
@@ -220,12 +249,12 @@ export default function Pin() {
                 bar={<TopBar title={title} back />}
                 footer={
                     <>
-                        <Button label="Jaribu tena" size={64} onPress={run} />
-                        <Button label="Rudi" variant="text" onPress={() => router.back()} />
+                        <Button label={t('Jaribu tena', 'Try again')} size={64} onPress={run} />
+                        <Button label={t('Rudi', 'Back')} variant="text" onPress={() => router.back()} />
                     </>
                 }
             >
-                <Notice title={problem.title} body={action === 'extend' ? `Muda haujaongezwa. ${problem.body}` : problem.body} />
+                <Notice title={problem.title} body={action === 'extend' ? t(`Muda haujaongezwa. ${problem.body}`, `The time was not extended. ${problem.body}`) : problem.body} />
             </Screen>
         );
     }
@@ -235,7 +264,7 @@ export default function Pin() {
             bar={<TopBar title={title} back />}
             footer={
                 <Button
-                    label={action === 'wipe' ? 'Futa kila kitu' : 'Thibitisha'}
+                    label={action === 'wipe' ? t('Futa kila kitu', 'Delete everything') : t('Thibitisha', 'Confirm')}
                     tone={action === 'wipe' ? 'alarm' : action === 'finish' ? 'stamp' : 'ink'}
                     size={64}
                     busy={phase === 'working'}
@@ -248,7 +277,7 @@ export default function Pin() {
             <Text variant="bodyLarge">{what}</Text>
             <View style={styles.field}>
                 <PinField
-                    label="PIN yako"
+                    label={t('PIN yako', 'Your PIN')}
                     value={pin}
                     onChangeText={(v) => {
                         setPin(v);
@@ -261,7 +290,13 @@ export default function Pin() {
                 />
             </View>
             {waiting ? (
-                <Notice title="Umekosea PIN mara nyingi" body={`Subiri ${waitWords(until - now)} kabla ya kujaribu tena. SOS bado inaweza kuwashwa wakati wowote.`} />
+                <Notice
+                    title={t('Umekosea PIN mara nyingi', 'Too many wrong PINs')}
+                    body={t(
+                        `Subiri ${waitWords(until - now)} kabla ya kujaribu tena. SOS bado inaweza kuwashwa wakati wowote.`,
+                        `Wait ${waitWords(until - now)} before trying again. You can still turn on SOS at any time.`
+                    )}
+                />
             ) : null}
         </Screen>
     );

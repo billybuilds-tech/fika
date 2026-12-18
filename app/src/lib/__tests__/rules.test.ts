@@ -1,3 +1,4 @@
+import { setLang } from '../i18n';
 import { sosMessage, safeMessage, tripMessage } from '../messages';
 import { cleanName, validName } from '../names';
 import { normalizePhone, showPhone } from '../phone';
@@ -89,11 +90,39 @@ describe('text messages', () => {
         expect(text).toContain('112');
     });
 
-    it('uses only characters from the GSM alphabet', () => {
+    it('uses only characters from the GSM alphabet, in both languages', () => {
         const gsm = /^[A-Za-z0-9 @£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà]*$/;
         const at = Date.now();
-        for (const text of [sosMessage('Asha', link, { lat: 1, lng: 2, at }), safeMessage('Asha'), tripMessage('Asha', link, at)]) {
-            expect(text).toMatch(gsm);
+        for (const lang of ['sw', 'en'] as const) {
+            setLang(lang);
+            for (const text of [sosMessage('Asha', link, { lat: 1, lng: 2, at }), safeMessage('Asha'), tripMessage('Asha', link, at)]) {
+                expect(text).toMatch(gsm);
+            }
         }
+        setLang('sw');
+    });
+
+    describe('in English', () => {
+        beforeAll(() => setLang('en'));
+        afterAll(() => setLang('sw'));
+
+        it('says the same things', () => {
+            const at = new Date(2026, 11, 18, 14, 5).getTime();
+            const text = sosMessage('Asha', link, { lat: -6.812345678, lng: 39.287654321, at });
+            expect(text).toContain('SOS from Asha');
+            expect(text).toContain('at 14:05');
+            expect(text).toContain('https://maps.google.com/?q=-6.81235,39.28765');
+            expect(text).toContain(link);
+            expect(text).toContain('call 112');
+            expect(text).not.toMatch(/nahitaji|piga/);
+            expect(sosMessage('Asha', null, null)).not.toContain('See where I am');
+            expect(tripMessage('Asha', link, at)).toContain('before 14:05');
+            expect(safeMessage('Asha')).toBe('Asha here: I am safe now. Thank you for looking out for me.');
+        });
+
+        it('explains a weak PIN', () => {
+            expect(pinProblem('12')).toBe('The PIN needs 4 to 6 digits.');
+            expect(pinProblem('1234')).toBe('Do not use digits in a row like 1234.');
+        });
     });
 });

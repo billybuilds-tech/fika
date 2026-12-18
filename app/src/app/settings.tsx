@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { BRAND } from '../lib/brand';
 import { EMERGENCY } from '../lib/config';
 import { askForLocation, askForNotifications, dial, type LocationAccess, locationAccess, notificationsAllowed, openPhoneSettings } from '../lib/device';
+import { t, useLang } from '../lib/i18n';
 import { cleanName, validName } from '../lib/names';
 import { HAS_SERVER, pendingEnds, sync } from '../lib/session';
 import type { Line } from '../lib/slip';
@@ -12,6 +13,7 @@ import { type Contact, loadActive, loadDuressPin, loadProfile, type Profile, sav
 import { Button } from '../ui/Button';
 import { ContactsEditor } from '../ui/ContactsEditor';
 import { Field } from '../ui/Field';
+import { LanguagePicker } from '../ui/LanguagePicker';
 import { Screen, TopBar } from '../ui/Screen';
 import { Slip } from '../ui/Slip';
 import { Text } from '../ui/Text';
@@ -30,6 +32,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export default function Settings() {
     const { c } = useTheme();
+    useLang();
     const [profile, setProfile] = useState<Profile | null>(null);
     const [name, setName] = useState('');
     const [nameNote, setNameNote] = useState<{ error: boolean; text: string } | null>(null);
@@ -62,14 +65,14 @@ export default function Settings() {
     async function saveName() {
         if (!profile) return;
         if (!validName(name)) {
-            setNameNote({ error: true, text: 'Andika jina kwa herufi tu, bila namba wala alama.' });
+            setNameNote({ error: true, text: t('Andika jina kwa herufi tu, bila namba wala alama.', 'Use letters only, with no numbers or symbols.') });
             return;
         }
         const next = { ...profile, name: cleanName(name) };
         await saveProfile(next);
         setProfile(next);
         setName(next.name);
-        setNameNote({ error: false, text: 'Jina limehifadhiwa.' });
+        setNameNote({ error: false, text: t('Jina limehifadhiwa.', 'Name saved.') });
     }
 
     async function saveContacts(contacts: Contact[]) {
@@ -81,22 +84,53 @@ export default function Settings() {
 
     const permissionLines: Line[] = [
         location === 'always'
-            ? { key: 'loc', mark: 'done', time: null, text: 'Mahali: muda wote' }
+            ? { key: 'loc', mark: 'done', time: null, text: t('Mahali: muda wote', 'Location: all the time') }
             : location === 'while-open'
-              ? { key: 'loc', mark: 'failed', time: null, text: 'Mahali: app ikiwa wazi tu', detail: 'Skrini ikizimwa, mahali pako hapatatumwa.' }
-              : { key: 'loc', mark: 'failed', time: null, text: 'Mahali: hapajaruhusiwa', detail: 'SMS ya SOS itaenda bila ramani.' },
+              ? {
+                    key: 'loc',
+                    mark: 'failed',
+                    time: null,
+                    text: t('Mahali: app ikiwa wazi tu', 'Location: only while the app is open'),
+                    detail: t('Skrini ikizimwa, mahali pako hapatatumwa.', 'When the screen is off, your location will not be sent.'),
+                }
+              : {
+                    key: 'loc',
+                    mark: 'failed',
+                    time: null,
+                    text: t('Mahali: hapajaruhusiwa', 'Location: not allowed'),
+                    detail: t('SMS ya SOS itaenda bila ramani.', 'The SOS text will go without a map.'),
+                },
         notifications
-            ? { key: 'notif', mark: 'done', time: null, text: 'Arifa: zimeruhusiwa' }
-            : { key: 'notif', mark: 'failed', time: null, text: 'Arifa: zimezimwa', detail: 'Hutakumbushwa muda wa safari ukikaribia kuisha.' },
+            ? { key: 'notif', mark: 'done', time: null, text: t('Arifa: zimeruhusiwa', 'Notifications: allowed') }
+            : {
+                  key: 'notif',
+                  mark: 'failed',
+                  time: null,
+                  text: t('Arifa: zimezimwa', 'Notifications: off'),
+                  detail: t('Hutakumbushwa muda wa safari ukikaribia kuisha.', 'You will not be reminded when a trip is about to run out.'),
+              },
     ];
 
     return (
-        <Screen bar={<TopBar title="Mipangilio" back />}>
+        <Screen bar={<TopBar title={t('Mipangilio', 'Settings')} back />}>
+            {/* Named in both languages, so she can find it whichever one the app is in. */}
+            <Section title="Lugha / Language">
+                <LanguagePicker />
+                {running && HAS_SERVER ? (
+                    <Text variant="bodyMedium" color={c.inkSoft}>
+                        {t(
+                            'SMS za huduma zitabadilika lugha kuanzia SOS au safari inayofuata.',
+                            'The texts the service sends change language from your next SOS or trip.'
+                        )}
+                    </Text>
+                ) : null}
+            </Section>
+
             {profile ? (
                 <>
-                    <Section title="Jina lako">
+                    <Section title={t('Jina lako', 'Your name')}>
                         <Field
-                            label="Jina linaloonekana kwenye SMS"
+                            label={t('Jina linaloonekana kwenye SMS', 'The name shown in the texts')}
                             value={name}
                             onChangeText={(v) => {
                                 setName(v);
@@ -109,13 +143,13 @@ export default function Settings() {
                             returnKeyType="done"
                             onSubmitEditing={saveName}
                         />
-                        <Button label="Hifadhi jina" variant="tonal" disabled={cleanName(name) === profile.name} onPress={saveName} />
+                        <Button label={t('Hifadhi jina', 'Save name')} variant="tonal" disabled={cleanName(name) === profile.name} onPress={saveName} />
                     </Section>
 
-                    <Section title="Watu wa dharura">
+                    <Section title={t('Watu wa dharura', 'Emergency contacts')}>
                         {running ? (
                             <Text variant="bodyMedium" color={c.inkSoft}>
-                                Mabadiliko yatatumika kuanzia SOS au safari inayofuata.
+                                {t('Mabadiliko yatatumika kuanzia SOS au safari inayofuata.', 'Changes apply from your next SOS or trip.')}
                             </Text>
                         ) : null}
                         <ContactsEditor contacts={profile.contacts} onChange={saveContacts} keepOne />
@@ -124,79 +158,105 @@ export default function Settings() {
             ) : null}
 
             <Section title="PIN">
-                <Button label="Badilisha PIN" variant="tonal" icon="lock" onPress={() => router.push('/change-pin')} />
+                <Button label={t('Badilisha PIN', 'Change PIN')} variant="tonal" icon="lock" onPress={() => router.push('/change-pin')} />
             </Section>
 
             {HAS_SERVER ? (
-                <Section title="PIN ya hatari">
+                <Section title={t('PIN ya hatari', 'Duress PIN')}>
                     <Text variant="bodyLarge">
-                        Mtu akikulazimisha kuzima SOS au safari, andika PIN ya hatari badala ya PIN yako. Skrini itaonekana kama imezimwa, lakini
-                        mahali pako pataendelea kutumwa na watu wako watapata SMS kwamba huenda umelazimishwa.
+                        {t(
+                            'Mtu akikulazimisha kuzima SOS au safari, andika PIN ya hatari badala ya PIN yako. Skrini itaonekana kama imezimwa, lakini mahali pako pataendelea kutumwa na watu wako watapata SMS kwamba huenda umelazimishwa.',
+                            'If someone forces you to turn off an SOS or a trip, type the duress PIN instead of your own. The screen will look as if it is off, but your location keeps going out and your contacts get a text saying you may have been forced.'
+                        )}
                     </Text>
                     <Text variant="bodyMedium" color={c.inkSoft}>
-                        Ukiwa salama, fungua Fika, bonyeza SOS, kisha zima kwa PIN yako ya kawaida. SMS inahitaji simu yako ipate mtandao.
+                        {t(
+                            'Ukiwa salama, fungua Fika, bonyeza SOS, kisha zima kwa PIN yako ya kawaida. SMS inahitaji simu yako ipate mtandao.',
+                            'Once you are safe, open Fika, press SOS, then turn it off with your usual PIN. The text needs your phone to have a connection.'
+                        )}
                     </Text>
                     <View style={styles.stack}>
                         <Button
-                            label={hasDuress ? 'Badilisha PIN ya hatari' : 'Weka PIN ya hatari'}
+                            label={hasDuress ? t('Badilisha PIN ya hatari', 'Change duress PIN') : t('Weka PIN ya hatari', 'Set a duress PIN')}
                             variant="tonal"
                             icon="lock"
                             onPress={() => router.push('/duress-pin')}
                         />
-                        {hasDuress ? <Button label="Ondoa PIN ya hatari" variant="text" onPress={() => router.push('/duress-pin?remove=1')} /> : null}
+                        {hasDuress ? <Button label={t('Ondoa PIN ya hatari', 'Remove duress PIN')} variant="text" onPress={() => router.push('/duress-pin?remove=1')} /> : null}
                     </View>
                 </Section>
             ) : null}
 
-            <Section title="Ruhusa">
+            <Section title={t('Ruhusa', 'Permissions')}>
                 <Slip lines={permissionLines} />
                 <View style={styles.stack}>
                     {location !== 'always' ? (
                         <Button
-                            label={location === 'denied' ? 'Ruhusu mahali' : 'Ruhusu mahali muda wote'}
+                            label={location === 'denied' ? t('Ruhusu mahali', 'Allow location') : t('Ruhusu mahali muda wote', 'Allow location all the time')}
                             variant="tonal"
                             icon="location-on"
                             onPress={() => askForLocation().then(setLocation)}
                         />
                     ) : null}
                     {!notifications ? (
-                        <Button label="Ruhusu arifa" variant="tonal" icon="notifications" onPress={() => askForNotifications().then(setNotifications)} />
+                        <Button label={t('Ruhusu arifa', 'Allow notifications')} variant="tonal" icon="notifications" onPress={() => askForNotifications().then(setNotifications)} />
                     ) : null}
-                    <Button label="Fungua mipangilio ya simu" variant="text" icon="open-in-new" onPress={openPhoneSettings} />
+                    <Button label={t('Fungua mipangilio ya simu', 'Open phone settings')} variant="text" icon="open-in-new" onPress={openPhoneSettings} />
                 </View>
             </Section>
 
-            <Section title="Namba za dharura">
+            <Section title={t('Namba za dharura', 'Emergency numbers')}>
                 <View style={styles.stack}>
-                    <Button label={`Piga ${EMERGENCY.police}`} note="Polisi na huduma za dharura" variant="outlined" icon="call" onPress={() => dial(EMERGENCY.police)} />
-                    <Button label={`Piga ${EMERGENCY.helpline}`} note="Simu ya msaada ya C-Sema, bure, saa 24" variant="outlined" icon="call" onPress={() => dial(EMERGENCY.helpline)} />
+                    <Button
+                        label={t(`Piga ${EMERGENCY.police}`, `Call ${EMERGENCY.police}`)}
+                        note={t('Polisi na huduma za dharura', 'Police and emergency services')} variant="outlined" icon="call" onPress={() => dial(EMERGENCY.police)} />
+                    <Button
+                        label={t(`Piga ${EMERGENCY.helpline}`, `Call ${EMERGENCY.helpline}`)}
+                        note={t('Simu ya msaada ya C-Sema, bure, saa 24', 'C-Sema helpline, free, 24 hours')} variant="outlined" icon="call" onPress={() => dial(EMERGENCY.helpline)} />
                 </View>
                 <Text variant="bodyMedium" color={c.inkSoft}>
-                    112 inaweza isifanye kazi kila mkoa. Kama haipatikani, nenda kituo cha polisi kilicho karibu.
+                    {t(
+                        '112 inaweza isifanye kazi kila mkoa. Kama haipatikani, nenda kituo cha polisi kilicho karibu.',
+                        '112 may not work in every region. If it does not go through, go to the nearest police station.'
+                    )}
                 </Text>
             </Section>
 
-            <Section title="Faragha">
+            <Section title={t('Faragha', 'Privacy')}>
                 <Text variant="bodyLarge">
-                    {`Jina lako, watu wako, namba zao na PIN vinakaa kwenye simu hii tu, vimefungwa. ${HAS_SERVER ? 'Ukiwasha SOS au safari, mahali pako panafungwa kwenye simu kabla ya kutumwa, na ufunguo uko ndani ya link pekee. Ukimaliza, mahali pako panafutwa kwenye huduma mara moja.' : 'Toleo hili halitumi mahali pako popote isipokuwa kwenye SMS unazotuma mwenyewe.'}`}
+                    {HAS_SERVER
+                        ? t(
+                              'Jina lako, watu wako, namba zao na PIN vinakaa kwenye simu hii tu, vimefungwa. Ukiwasha SOS au safari, mahali pako panafungwa kwenye simu kabla ya kutumwa, na ufunguo uko ndani ya link pekee. Ukimaliza, mahali pako panafutwa kwenye huduma mara moja.',
+                              'Your name, your contacts, their numbers and your PIN stay on this phone only, locked. When you turn on SOS or start a trip, your location is locked on the phone before it is sent, and the key is only inside the link. When you finish, your location is deleted from the service at once.'
+                          )
+                        : t(
+                              'Jina lako, watu wako, namba zao na PIN vinakaa kwenye simu hii tu, vimefungwa. Toleo hili halitumi mahali pako popote isipokuwa kwenye SMS unazotuma mwenyewe.',
+                              'Your name, your contacts, their numbers and your PIN stay on this phone only, locked. This version sends your location nowhere except in the texts you send yourself.'
+                          )}
                 </Text>
                 {HAS_SERVER ? (
                     <Text variant="bodyMedium" color={c.inkSoft}>
-                        SOS au safari ikiendelea, huduma inashika jina lako, namba za watu wako na link, vikiwa vimefungwa, ili iweze kuwatumia SMS yenyewe. Vinafutwa ukimaliza.
+                        {t(
+                            'SOS au safari ikiendelea, huduma inashika jina lako, namba za watu wako na link, vikiwa vimefungwa, ili iweze kuwatumia SMS yenyewe. Vinafutwa ukimaliza.',
+                            'While an SOS or trip is running, the service holds your name, your contacts\' numbers and the link, locked, so it can text them itself. They are deleted when you finish.'
+                        )}
                     </Text>
                 ) : null}
             </Section>
 
-            <Section title="Futa data yote">
+            <Section title={t('Futa data yote', 'Delete all data')}>
                 <Text variant="bodyMedium" color={c.inkSoft}>
                     {running
-                        ? 'Maliza SOS au safari inayoendelea kwanza.'
+                        ? t('Maliza SOS au safari inayoendelea kwanza.', 'End the running SOS or trip first.')
                         : ends > 0
-                          ? 'Bado tunaiambia huduma kwamba uko salama. Subiri mtandao urudi kabla ya kufuta, ili watu wako wasitumiwe SMS bila sababu.'
-                          : `Inafuta kila kitu ${BRAND} imehifadhi kwenye simu hii. Utaombwa PIN.`}
+                          ? t(
+                                'Bado tunaiambia huduma kwamba uko salama. Subiri mtandao urudi kabla ya kufuta, ili watu wako wasitumiwe SMS bila sababu.',
+                                'We are still telling the service that you are safe. Wait for the connection to come back before deleting, so your contacts do not get a text for nothing.'
+                            )
+                          : t(`Inafuta kila kitu ${BRAND} imehifadhi kwenye simu hii. Utaombwa PIN.`, `Deletes everything ${BRAND} keeps on this phone. You will be asked for your PIN.`)}
                 </Text>
                 <Button
-                    label="Futa data yote"
+                    label={t('Futa data yote', 'Delete all data')}
                     variant="outlined"
                     tone="alarm"
                     icon="delete-forever"

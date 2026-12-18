@@ -13,18 +13,31 @@ const clock = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Dar_es_Salaam',
 });
 
+// The page speaks the language she uses the app in, which comes sealed with her name. Until
+// that opens, it is not known, and anything said before then is said in both.
+let lang = 'sw';
+const t = (sw, en) => (lang === 'en' ? en : sw);
+
+function useLang(next) {
+    lang = next === 'en' ? 'en' : 'sw';
+    if (lang === 'sw') return;
+    document.documentElement.lang = 'en';
+    for (const el of document.querySelectorAll('[data-en]')) el.textContent = el.dataset.en;
+    for (const el of document.querySelectorAll('[data-en-label]')) el.setAttribute('aria-label', el.dataset.enLabel);
+}
+
 // "dakika 7" or "saa 2": how long ago, without the "ago".
 function since(ms) {
     const minutes = Math.max(1, Math.floor((Date.now() - ms) / 60000));
-    if (minutes < 60) return { amount: `dakika ${minutes}`, one: minutes === 1 };
+    if (minutes < 60) return { amount: t(`dakika ${minutes}`, minutes === 1 ? '1 minute' : `${minutes} minutes`), one: minutes === 1 };
     const hours = Math.floor(minutes / 60);
-    return { amount: `saa ${hours}`, one: hours === 1 };
+    return { amount: t(`saa ${hours}`, hours === 1 ? '1 hour' : `${hours} hours`), one: hours === 1 };
 }
 
 function ago(ms) {
-    if (Date.now() - ms < 60000) return 'sasa hivi';
+    if (Date.now() - ms < 60000) return t('sasa hivi', 'just now');
     const { amount, one } = since(ms);
-    return `${amount} ${one ? 'iliyopita' : 'zilizopita'}`;
+    return t(`${amount} ${one ? 'iliyopita' : 'zilizopita'}`, `${amount} ago`);
 }
 
 function show(state, headline, detail = '') {
@@ -32,6 +45,16 @@ function show(state, headline, detail = '') {
     $('headline').textContent = headline;
     $('detail').textContent = detail;
 }
+
+// For what goes wrong before the link has opened.
+function showBoth(sw, en) {
+    show('missing', `${sw[0]} · ${en[0]}`, `${sw[1]}\n\n${en[1]}`);
+}
+
+const BROKEN = {
+    sw: ['Link hii haifunguki', 'Sehemu ya link iliyo baada ya alama # haijakamilika au imebadilika.'],
+    en: ['This link does not open', 'The part of the link after the # sign is incomplete or has changed.'],
+};
 
 const link = parseFragment(location.hash);
 let key = null;
@@ -74,11 +97,19 @@ function drawMap(points) {
 }
 
 function render(data) {
-    const who = name || 'Mtu wako';
+    const who = name || t('Mtu wako', 'Your contact');
     const deadline = data.deadline ? clock.format(data.deadline) : '';
 
     if (data.status === 'ended') {
-        show('ended', `${who} yuko salama`, `Alimaliza kushiriki mahali alipo saa ${clock.format(data.endedAt)}. Mahali alipopita pamefutwa.`);
+        const ended = clock.format(data.endedAt);
+        show(
+            'ended',
+            t(`${who} yuko salama`, `${who} is safe`),
+            t(
+                `Alimaliza kushiriki mahali alipo saa ${ended}. Mahali alipopita pamefutwa.`,
+                `They stopped sharing their location at ${ended}. The places they passed have been deleted.`
+            )
+        );
         $('map').hidden = true;
         $('facts').hidden = true;
         $('actions').hidden = true;
@@ -88,27 +119,54 @@ function render(data) {
     if (data.status === 'alert' && data.duress) {
         show(
             'alert',
-            `${who} anahitaji msaada`,
-            'Alizima tahadhari kwa PIN ya hatari, kwa hiyo huenda amelazimishwa. Simu yake inaonyesha kwamba imezimwa, lakini mahali alipo panaendelea kuonekana hapa. Piga 112.'
+            t(`${who} anahitaji msaada`, `${who} needs help`),
+            t(
+                'Alizima tahadhari kwa PIN ya hatari, kwa hiyo huenda amelazimishwa. Simu yake inaonyesha kwamba imezimwa, lakini mahali alipo panaendelea kuonekana hapa. Piga 112.',
+                'They turned off the alert with a duress PIN, so they may have been forced to. Their phone shows it as off, but their location still shows here. Call 112.'
+            )
         );
     } else if (data.status === 'alert') {
-        show('alert', `${who} anahitaji msaada`, 'Amebonyeza SOS. Mahali alipo panaonekana hapa chini. Kama yuko hatarini, piga 112.');
+        show(
+            'alert',
+            t(`${who} anahitaji msaada`, `${who} needs help`),
+            t(
+                'Amebonyeza SOS. Mahali alipo panaonekana hapa chini. Kama yuko hatarini, piga 112.',
+                'They pressed SOS. Their location shows below. If they are in danger, call 112.'
+            )
+        );
     } else if (data.status === 'overdue') {
-        show('overdue', `${who} hajathibitisha kufika salama`, `Alitakiwa kuthibitisha kabla ya saa ${deadline}. Jaribu kumpigia simu. Usipompata, piga 112.`);
+        show(
+            'overdue',
+            t(`${who} hajathibitisha kufika salama`, `${who} has not confirmed arriving safely`),
+            t(
+                `Alitakiwa kuthibitisha kabla ya saa ${deadline}. Jaribu kumpigia simu. Usipompata, piga 112.`,
+                `They were due to confirm by ${deadline}. Try calling them. If you cannot reach them, call 112.`
+            )
+        );
     } else {
-        show('watching', `${who} yuko safarini`, `Anatarajia kufika kabla ya saa ${deadline}. Asipothibitisha kuwa amefika, utapata SMS.`);
+        show(
+            'watching',
+            t(`${who} yuko safarini`, `${who} is on a trip`),
+            t(
+                `Anatarajia kufika kabla ya saa ${deadline}. Asipothibitisha kuwa amefika, utapata SMS.`,
+                `They expect to arrive by ${deadline}. If they do not confirm it, you will get a text.`
+            )
+        );
     }
 
     $('actions').hidden = false;
     if (!latest) {
         $('stale').hidden = false;
-        $('stale').textContent = 'Bado hatujapokea mahali alipo. Kama SMS uliyopokea ina link ya ramani, itumie kwa sasa.';
+        $('stale').textContent = t(
+            'Bado hatujapokea mahali alipo. Kama SMS uliyopokea ina link ya ramani, itumie kwa sasa.',
+            'Their location has not come in yet. If the text you got has a map link, use that for now.'
+        );
         return;
     }
 
     $('facts').hidden = false;
     $('updated').textContent = `${clock.format(latest.at)}, ${ago(latest.at)}`;
-    $('accuracy').textContent = latest.acc === null ? '-' : `takriban mita ${Math.round(latest.acc)}`;
+    $('accuracy').textContent = latest.acc === null ? '-' : t(`takriban mita ${Math.round(latest.acc)}`, `about ${Math.round(latest.acc)} metres`);
     $('battery').textContent = latest.bat === null ? '-' : `${Math.round(latest.bat * 100)}%`;
     $('maps').href = `https://www.google.com/maps/search/?api=1&query=${latest.lat},${latest.lng}`;
 
@@ -116,7 +174,11 @@ function render(data) {
     $('place-line').dataset.mark = quiet ? 'failed' : 'live';
     $('stale').hidden = !quiet;
     if (quiet) {
-        $('stale').textContent = `Hatujapokea mahali pake kwa ${since(latest.at).amount}. Huenda simu yake haina mtandao, imezimwa au chaji imeisha.`;
+        const amount = since(latest.at).amount;
+        $('stale').textContent = t(
+            `Hatujapokea mahali pake kwa ${amount}. Huenda simu yake haina mtandao, imezimwa au chaji imeisha.`,
+            `No location from them for ${amount}. Their phone may have no signal, be switched off or have a flat battery.`
+        );
     }
 }
 
@@ -133,7 +195,10 @@ async function update() {
         return SLOW_MS;
     }
     if (response.status === 404) {
-        show('missing', 'Link hii haifanyi kazi tena', 'Huenda imeisha muda wake, au haikunakiliwa yote.');
+        showBoth(
+            ['Link hii haifanyi kazi tena', 'Huenda imeisha muda wake, au haikunakiliwa yote.'],
+            ['This link no longer works', 'It may have expired, or not all of it was copied.']
+        );
         return null;
     }
     if (!response.ok) return SLOW_MS;
@@ -144,8 +209,9 @@ async function update() {
         try {
             const profile = await openSealed(key, data.profile, 'profile');
             name = typeof profile?.name === 'string' ? profile.name.slice(0, 40) : '';
+            useLang(profile?.lang);
         } catch {
-            show('missing', 'Link hii haifunguki', 'Sehemu ya link iliyo baada ya alama # haijakamilika au imebadilika.');
+            showBoth(BROKEN.sw, BROKEN.en);
             return null;
         }
     }
@@ -194,15 +260,21 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if (!link) {
-    show('missing', 'Link hii haijakamilika', 'Fungua link yote kama ulivyoipokea kwenye SMS, pamoja na sehemu iliyo baada ya alama #.');
+    showBoth(
+        ['Link hii haijakamilika', 'Fungua link yote kama ulivyoipokea kwenye SMS, pamoja na sehemu iliyo baada ya alama #.'],
+        ['This link is incomplete', 'Open the whole link as it came in the text, including the part after the # sign.']
+    );
 } else if (!window.crypto?.subtle) {
-    show('missing', 'Browser hii haiwezi kufungua link hii', 'Jaribu kuifungua kwa Chrome au Firefox iliyo mpya.');
+    showBoth(
+        ['Browser hii haiwezi kufungua link hii', 'Jaribu kuifungua kwa Chrome au Firefox iliyo mpya.'],
+        ['This browser cannot open this link', 'Try a recent version of Chrome or Firefox.']
+    );
 } else {
     importKey(link.key).then(
         (imported) => {
             key = imported;
             poll();
         },
-        () => show('missing', 'Link hii haifunguki', 'Sehemu ya link iliyo baada ya alama # haijakamilika au imebadilika.')
+        () => showBoth(BROKEN.sw, BROKEN.en)
     );
 }

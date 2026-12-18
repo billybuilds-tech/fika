@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { getRandomBytes } from 'expo-crypto';
 import { fromBase64url, toBase64url } from './base64url';
 import { sameText } from './crypto';
+import { t } from './i18n';
 
 // The PIN stops an alert or a trip, so someone who takes the phone cannot quietly switch it off.
 // What really protects it is the wait after wrong tries. The stored hash only matters if someone
@@ -18,12 +19,12 @@ export interface PinRecord {
 }
 
 export function pinProblem(pin: string): string | null {
-    if (!/^\d{4,6}$/.test(pin)) return 'PIN iwe na tarakimu 4 hadi 6.';
-    if (/^(\d)\1+$/.test(pin)) return 'Usitumie tarakimu moja inayojirudia.';
+    if (!/^\d{4,6}$/.test(pin)) return t('PIN iwe na tarakimu 4 hadi 6.', 'The PIN needs 4 to 6 digits.');
+    if (/^(\d)\1+$/.test(pin)) return t('Usitumie tarakimu moja inayojirudia.', 'Do not use one digit over and over.');
     const digits = [...pin].map(Number);
     const step = digits[1] - digits[0];
     if (Math.abs(step) === 1 && digits.every((d, i) => i === 0 || d - digits[i - 1] === step)) {
-        return 'Usitumie tarakimu zinazofuatana kama 1234.';
+        return t('Usitumie tarakimu zinazofuatana kama 1234.', 'Do not use digits in a row like 1234.');
     }
     return null;
 }

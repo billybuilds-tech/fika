@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { hashToken, viewTokenFor } from './crypto.js';
 import { clientAddress, createRateLimiter } from './limits.js';
-import { alertMessage, duressMessage, overdueMessage, safeMessage, tanzaniaDay } from './messages.js';
+import { alertMessage, duressMessage, LANGS, overdueMessage, safeMessage, tanzaniaDay } from './messages.js';
 import { loadStatics } from './statics.js';
 
 const MINUTE = 60_000;
@@ -166,7 +166,11 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         const match = typeof notify.link === 'string' ? LINK.exec(notify.link) : null;
         if (!match || match[1] !== config.publicUrl || hashToken(match[2]) !== viewHash) fail(400, 'bad_link');
 
-        return { name, contacts, link: notify.link };
+        // Phones from before English was added send none, and get Swahili.
+        const lang = notify.lang ?? 'sw';
+        if (!LANGS.includes(lang)) fail(400, 'bad_lang');
+
+        return { name, contacts, link: notify.link, lang };
     }
 
     function openNotify(session) {
@@ -179,8 +183,9 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         }
     }
 
-    function enqueue(sessionId, to, message, name, kind, time) {
-        db.enqueue(sessionId, vault.seal({ to, message, name, kind }), to.length, time);
+    // The language goes along so that a "safe" message sent later can be written in it too.
+    function enqueue(sessionId, to, message, name, kind, time, lang) {
+        db.enqueue(sessionId, vault.seal({ to, message, name, kind, lang }), to.length, time);
     }
 
     async function createSession(req, res, token, ip) {
@@ -224,7 +229,9 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
                     notify: notify && vault.seal(notify),
                     now: time,
                 });
-                if (sos && notify) enqueue(created, notify.contacts, alertMessage(notify.name, notify.link), notify.name, 'alert', time);
+                if (sos && notify) {
+                    enqueue(created, notify.contacts, alertMessage(notify.name, notify.link, notify.lang), notify.name, 'alert', time, notify.lang);
+                }
                 return created;
             });
         } catch (error) {
@@ -261,13 +268,17 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             if (db.setDuress(session.id, time)) {
                 log.warn(`Session ${session.id} was ended with the duress PIN.`);
                 const notify = openNotify(session);
-                if (notify) enqueue(session.id, notify.contacts, duressMessage(notify.name, notify.link), notify.name, 'duress', time);
+                if (notify) {
+                    enqueue(session.id, notify.contacts, duressMessage(notify.name, notify.link, notify.lang), notify.name, 'duress', time, notify.lang);
+                }
             }
         } else if (body.status === 'alert') {
             if (db.setAlert(session.id, time)) {
                 log.warn(`Session ${session.id} raised an SOS.`);
                 const notify = openNotify(session);
-                if (notify) enqueue(session.id, notify.contacts, alertMessage(notify.name, notify.link), notify.name, 'alert', time);
+                if (notify) {
+                    enqueue(session.id, notify.contacts, alertMessage(notify.name, notify.link, notify.lang), notify.name, 'alert', time, notify.lang);
+                }
             }
         } else if (body.deadline !== undefined) {
             if (session.kind !== 'trip' || session.status !== 'watching') fail(409, 'not_watching');
@@ -285,7 +296,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             // Ending drops the locations, who to text and any message still waiting.
             db.end(session.id, time);
             // The contacts were told something was wrong, so they hear that it is over.
-            if (notify) enqueue(session.id, notify.contacts, safeMessage(notify.name), notify.name, 'safe', time);
+            if (notify) enqueue(session.id, notify.contacts, safeMessage(notify.name, notify.lang), notify.name, 'safe', time, notify.lang);
             log.info(`Session ${session.id} ended.`);
         }
         return json(res, 200, state(db.sessionById(session.id)));
@@ -432,7 +443,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             // The session ended while this message was on its way: tell them that too.
             const session = db.sessionById(row.session_id);
             if (message.kind !== 'safe' && session?.status === 'ended') {
-                enqueue(session.id, message.to, safeMessage(message.name), message.name, 'safe', now());
+                enqueue(session.id, message.to, safeMessage(message.name, message.lang), message.name, 'safe', now(), message.lang);
             }
         } catch (error) {
             if (row.attempts + 1 >= LIMITS.smsAttempts) {
@@ -456,7 +467,15 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
                 log.warn(`Trip ${session.id} is overdue.`);
                 const notify = openNotify(session);
                 if (notify) {
-                    enqueue(session.id, notify.contacts, overdueMessage(notify.name, session.deadline, notify.link), notify.name, 'overdue', time);
+                    enqueue(
+                        session.id,
+                        notify.contacts,
+                        overdueMessage(notify.name, session.deadline, notify.link, notify.lang),
+                        notify.name,
+                        'overdue',
+                        time,
+                        notify.lang
+                    );
                 }
             }
             for (const row of db.dueOutbox(time, 20)) await deliver(row, time);

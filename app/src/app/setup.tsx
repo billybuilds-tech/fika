@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { BRAND } from '../lib/brand';
 import { askForLocation, askForNotifications, type LocationAccess, locationAccess, notificationsAllowed } from '../lib/device';
+import { t, useLang } from '../lib/i18n';
 import { cleanName, validName } from '../lib/names';
 import { makePinRecord, pinProblem } from '../lib/pin';
 import type { Line } from '../lib/slip';
@@ -10,6 +11,7 @@ import { type Contact, loadPin, loadProfile, saveFailures, savePin, saveProfile 
 import { Button } from '../ui/Button';
 import { ContactsEditor } from '../ui/ContactsEditor';
 import { Field } from '../ui/Field';
+import { LanguagePicker } from '../ui/LanguagePicker';
 import { PinField } from '../ui/PinField';
 import { Screen, TopBar } from '../ui/Screen';
 import { Slip } from '../ui/Slip';
@@ -18,10 +20,11 @@ import { space, useTheme } from '../ui/theme';
 
 const STEPS = 4;
 
-// First run: name, emergency contacts, PIN, permissions. Nothing is saved until the PIN step,
+// First run: language and name, emergency contacts, PIN, permissions. Nothing is saved until the PIN step,
 // so leaving halfway leaves nothing half set up.
 export default function Setup() {
     const { c } = useTheme();
+    useLang();
     const [step, setStep] = useState(0);
     const [name, setName] = useState('');
     const [nameError, setNameError] = useState<string | null>(null);
@@ -76,7 +79,9 @@ export default function Setup() {
 
     function nextFromName() {
         if (!validName(name)) {
-            setNameError('Andika jina kwa herufi tu, bila namba wala alama. Herufi 40 au chache.');
+            setNameError(
+                t('Andika jina kwa herufi tu, bila namba wala alama. Herufi 40 au chache.', 'Use letters only, with no numbers or symbols. 40 letters at most.')
+            );
             return;
         }
         setName(cleanName(name));
@@ -90,7 +95,7 @@ export default function Setup() {
             return;
         }
         if (pin !== pin2) {
-            setPin2Error('PIN hazifanani. Andika ile ile mara mbili.');
+            setPin2Error(t('PIN hazifanani. Andika ile ile mara mbili.', 'The PINs do not match. Type the same one twice.'));
             setPin2('');
             return;
         }
@@ -107,7 +112,7 @@ export default function Setup() {
             setPin2('');
             setStep(3);
         } catch {
-            setPinError('Imeshindikana kuhifadhi. Jaribu tena.');
+            setPinError(t('Imeshindikana kuhifadhi. Jaribu tena.', 'Could not save. Try again.'));
         } finally {
             setBusy(false);
         }
@@ -115,28 +120,50 @@ export default function Setup() {
 
     const permissionLines: Line[] = [
         location === 'always'
-            ? { key: 'loc', mark: 'done', time: null, text: 'Mahali: muda wote' }
+            ? { key: 'loc', mark: 'done', time: null, text: t('Mahali: muda wote', 'Location: all the time') }
             : location === 'while-open'
-              ? { key: 'loc', mark: 'failed', time: null, text: 'Mahali: app ikiwa wazi tu', detail: 'Skrini ikizimwa, mahali pako hapatatumwa.' }
-              : { key: 'loc', mark: 'pending', time: null, text: 'Mahali: bado', detail: 'Bila ruhusa hii, SMS ya SOS itaenda bila ramani.' },
+              ? {
+                    key: 'loc',
+                    mark: 'failed',
+                    time: null,
+                    text: t('Mahali: app ikiwa wazi tu', 'Location: only while the app is open'),
+                    detail: t('Skrini ikizimwa, mahali pako hapatatumwa.', 'When the screen is off, your location will not be sent.'),
+                }
+              : {
+                    key: 'loc',
+                    mark: 'pending',
+                    time: null,
+                    text: t('Mahali: bado', 'Location: not yet'),
+                    detail: t('Bila ruhusa hii, SMS ya SOS itaenda bila ramani.', 'Without it, the SOS text goes without a map.'),
+                },
         notifications
-            ? { key: 'notif', mark: 'done', time: null, text: 'Arifa: zimeruhusiwa' }
-            : { key: 'notif', mark: 'pending', time: null, text: 'Arifa: bado', detail: 'Zinakukumbusha muda wa safari ukikaribia kuisha.' },
+            ? { key: 'notif', mark: 'done', time: null, text: t('Arifa: zimeruhusiwa', 'Notifications: allowed') }
+            : {
+                  key: 'notif',
+                  mark: 'pending',
+                  time: null,
+                  text: t('Arifa: bado', 'Notifications: not yet'),
+                  detail: t('Zinakukumbusha muda wa safari ukikaribia kuisha.', 'They remind you when a trip is about to run out.'),
+              },
     ];
 
-    const titles = ['Jina lako', 'Watu wa dharura', 'Weka PIN', 'Ruhusa'];
+    const titles = [t('Jina lako', 'Your name'), t('Watu wa dharura', 'Emergency contacts'), t('Weka PIN', 'Set a PIN'), t('Ruhusa', 'Permissions')];
 
     let body: ReactNode;
     let footer: ReactNode;
     if (step === 0) {
         body = (
             <>
+                <LanguagePicker />
                 <Text variant="bodyLarge" color={c.inkSoft}>
-                    {`Karibu ${BRAND}. Ukiwasha SOS, watu unaowaamini wanapata SMS yenye mahali ulipo. Ukianza safari, wanapata SMS usipothibitisha kwamba umefika.`}
+                    {t(
+                        `Karibu ${BRAND}. Ukiwasha SOS, watu unaowaamini wanapata SMS yenye mahali ulipo. Ukianza safari, wanapata SMS usipothibitisha kwamba umefika.`,
+                        `Welcome to ${BRAND}. When you turn on SOS, people you trust get a text with where you are. When you start a trip, they get a text if you do not confirm you arrived.`
+                    )}
                 </Text>
                 <Field
-                    label="Jina lako"
-                    help="Litaonekana kwenye SMS na kwenye ukurasa wa watu wako."
+                    label={t('Jina lako', 'Your name')}
+                    help={t('Litaonekana kwenye SMS na kwenye ukurasa wa watu wako.', 'It shows in the texts and on the page your contacts see.')}
                     value={name}
                     onChangeText={(v) => {
                         setName(v);
@@ -151,25 +178,31 @@ export default function Setup() {
                 />
             </>
         );
-        footer = <Button label="Endelea" size={64} onPress={nextFromName} />;
+        footer = <Button label={t('Endelea', 'Continue')} size={64} onPress={nextFromName} />;
     } else if (step === 1) {
         body = (
             <>
                 <Text variant="bodyLarge" color={c.inkSoft}>
-                    Ongeza watu 1 hadi 5. Watapata SMS ukiwasha SOS au usipothibitisha kufika. Waambie kabla kwamba umewaweka.
+                    {t(
+                        'Ongeza watu 1 hadi 5. Watapata SMS ukiwasha SOS au usipothibitisha kufika. Waambie kabla kwamba umewaweka.',
+                        'Add 1 to 5 people. They get a text when you turn on SOS or do not confirm you arrived. Tell them first that you added them.'
+                    )}
                 </Text>
                 <ContactsEditor contacts={contacts} onChange={setContacts} />
             </>
         );
-        footer = <Button label="Endelea" size={64} disabled={contacts.length === 0} onPress={() => setStep(2)} />;
+        footer = <Button label={t('Endelea', 'Continue')} size={64} disabled={contacts.length === 0} onPress={() => setStep(2)} />;
     } else if (step === 2) {
         body = (
             <>
                 <Text variant="bodyLarge" color={c.inkSoft}>
-                    PIN inahitajika kuzima SOS au kumaliza safari. Mtu akichukua simu yako, hawezi kuzima bila PIN.
+                    {t(
+                        'PIN inahitajika kuzima SOS au kumaliza safari. Mtu akichukua simu yako, hawezi kuzima bila PIN.',
+                        'You need the PIN to turn off SOS or end a trip. Someone who takes your phone cannot turn it off without it.'
+                    )}
                 </Text>
                 <PinField
-                    label="PIN mpya (tarakimu 4 hadi 6)"
+                    label={t('PIN mpya (tarakimu 4 hadi 6)', 'New PIN (4 to 6 digits)')}
                     value={pin}
                     onChangeText={(v) => {
                         setPin(v);
@@ -181,7 +214,7 @@ export default function Setup() {
                 />
                 <PinField
                     ref={pin2Ref}
-                    label="Andika PIN tena"
+                    label={t('Andika PIN tena', 'Type the PIN again')}
                     value={pin2}
                     onChangeText={(v) => {
                         setPin2(v);
@@ -192,30 +225,33 @@ export default function Setup() {
                 />
             </>
         );
-        footer = <Button label="Hifadhi PIN" size={64} busy={busy} onPress={savePinStep} />;
+        footer = <Button label={t('Hifadhi PIN', 'Save PIN')} size={64} busy={busy} onPress={savePinStep} />;
     } else {
         body = (
             <>
                 <Text variant="bodyLarge" color={c.inkSoft}>
-                    Ruhusa ya mahali inaweka ramani kwenye SMS na inaruhusu watu wako kukuona. Android itauliza mara mbili: chagua kuruhusu, kisha kuruhusu muda wote.
+                    {t(
+                        'Ruhusa ya mahali inaweka ramani kwenye SMS na inaruhusu watu wako kukuona. Android itauliza mara mbili: chagua kuruhusu, kisha kuruhusu muda wote.',
+                        'Location puts a map in the texts and lets your contacts see you. Android asks twice: allow it, then allow it all the time.'
+                    )}
                 </Text>
                 <Slip lines={permissionLines} />
                 <View style={styles.asks}>
                     {location !== 'always' ? (
                         <Button
-                            label={location === 'denied' ? 'Ruhusu mahali' : 'Ruhusu mahali muda wote'}
+                            label={location === 'denied' ? t('Ruhusu mahali', 'Allow location') : t('Ruhusu mahali muda wote', 'Allow location all the time')}
                             variant="tonal"
                             icon="location-on"
                             onPress={() => askForLocation().then(setLocation)}
                         />
                     ) : null}
                     {!notifications ? (
-                        <Button label="Ruhusu arifa" variant="tonal" icon="notifications" onPress={() => askForNotifications().then(setNotifications)} />
+                        <Button label={t('Ruhusu arifa', 'Allow notifications')} variant="tonal" icon="notifications" onPress={() => askForNotifications().then(setNotifications)} />
                     ) : null}
                 </View>
             </>
         );
-        footer = <Button label="Maliza" size={64} onPress={() => router.replace('/')} />;
+        footer = <Button label={t('Maliza', 'Finish')} size={64} onPress={() => router.replace('/')} />;
     }
 
     if (!allowed) return <Screen scroll={false}>{null}</Screen>;
@@ -226,7 +262,7 @@ export default function Setup() {
             footer={
                 <>
                     <Text variant="bodyMedium" color={c.inkSoft} tabular>
-                        {`Hatua ${step + 1} kati ya ${STEPS}`}
+                        {t(`Hatua ${step + 1} kati ya ${STEPS}`, `Step ${step + 1} of ${STEPS}`)}
                     </Text>
                     {footer}
                 </>

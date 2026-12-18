@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 import { EMERGENCY } from '../lib/config';
 import { dial } from '../lib/device';
+import { t } from '../lib/i18n';
 import { clock, sosMessage, tripMessage } from '../lib/messages';
 import { endPractice, skipPractice } from '../lib/practice';
 import { HAS_SERVER, linkFor, noteSms, quickPlace, tripLost } from '../lib/session';
@@ -35,7 +36,10 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
     // In practice: what that tap would have done on a real day.
     const [note, setNote] = useState<string | null>(null);
     const suffix = practice ? '&practice=1' : '';
-    const call = () => (practice ? setNote(`Siku halisi, hapa ungempigia ${EMERGENCY.police} (Polisi).`) : dial(EMERGENCY.police));
+    const call = () =>
+        practice
+            ? setNote(t(`Siku halisi, hapa ungempigia ${EMERGENCY.police} (Polisi).`, `On a real day, this would call ${EMERGENCY.police} (Police).`))
+            : dial(EMERGENCY.police);
 
     const trip = active.kind === 'trip';
     const alert = active.status === 'alert';
@@ -53,29 +57,37 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
     if (alert) {
         if (HAS_SERVER && active.lastSentAt) {
             big = clock(active.lastSentAt);
-            caption = 'Mahali pako palitumwa mara ya mwisho';
+            caption = t('Mahali pako palitumwa mara ya mwisho', 'When your location was last sent');
         } else {
             big = clock(active.raisedAt ?? active.startedAt);
-            caption = 'SOS ilianza saa hii';
+            caption = t('SOS ilianza saa hii', 'When the SOS started');
         }
         bigColor = c.alarm;
     } else if (late) {
         big = `+${timeLeft(now - deadline)}`;
-        caption = `Ulitakiwa kuthibitisha kabla ya saa ${clock(deadline)}`;
+        caption = t(`Ulitakiwa kuthibitisha kabla ya saa ${clock(deadline)}`, `You were due to confirm by ${clock(deadline)}`);
         bigColor = c.alarm;
     } else {
         big = timeLeft(deadline - now);
-        caption = `Zimebaki mpaka saa ${clock(deadline)}`;
+        caption = t(`Zimebaki mpaka saa ${clock(deadline)}`, `Left until ${clock(deadline)}`);
     }
 
     async function sendSms() {
         if (practice) {
-            setNote('Siku halisi, app ya SMS ingefunguka hapa na ujumbe ukiwa tayari. Ungebonyeza Tuma.');
+            setNote(
+                t(
+                    'Siku halisi, app ya SMS ingefunguka hapa na ujumbe ukiwa tayari. Ungebonyeza Tuma.',
+                    'On a real day, your messages app would open here with the text ready. You would press Send.'
+                )
+            );
             return;
         }
         setProblem(null);
         if (!(await SMS.isAvailableAsync().catch(() => false))) {
-            setProblem({ title: 'Simu hii haiwezi kutuma SMS', body: `Piga ${EMERGENCY.police}, au mpigie mtu wako moja kwa moja.` });
+            setProblem({
+                title: t('Simu hii haiwezi kutuma SMS', 'This phone cannot send texts'),
+                body: t(`Piga ${EMERGENCY.police}, au mpigie mtu wako moja kwa moja.`, `Call ${EMERGENCY.police}, or call one of your contacts directly.`),
+            });
             return;
         }
         setTexting(true);
@@ -85,7 +97,10 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
             await noteSms(active.secrets.writeToken, phones.length);
             refresh();
         } catch {
-            setProblem({ title: 'App ya SMS haikufunguka', body: 'Jaribu tena, au mpigie mtu wako moja kwa moja.' });
+            setProblem({
+                title: t('App ya SMS haikufunguka', 'The messages app did not open'),
+                body: t('Jaribu tena, au mpigie mtu wako moja kwa moja.', 'Try again, or call one of your contacts directly.'),
+            });
         } finally {
             setTexting(false);
         }
@@ -93,7 +108,7 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
 
     function shareLink() {
         if (practice) {
-            setNote('Siku halisi, ungeweza kutuma link hii kwa WhatsApp au njia nyingine hapa.');
+            setNote(t('Siku halisi, ungeweza kutuma link hii kwa WhatsApp au njia nyingine hapa.', 'On a real day, you could send the link by WhatsApp or another way here.'));
             return;
         }
         if (!link) return;
@@ -103,24 +118,30 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
 
     return (
         <Screen
-            bar={<TopBar title={alert ? 'SOS imewashwa' : late ? 'Muda wa safari umeisha' : 'Safari inaendelea'} titleColor={alert || late ? c.alarm : c.ink} />}
+            bar={<TopBar title={alert ? t('SOS imewashwa', 'SOS is on') : late ? t('Muda wa safari umeisha', 'Trip time ran out') : t('Safari inaendelea', 'Trip in progress')} titleColor={alert || late ? c.alarm : c.ink} />}
             footer={
                 <View style={styles.pair}>
                     <View style={styles.half}>
                         {alert ? (
-                            <Button label={`Piga ${EMERGENCY.police}`} variant="outlined" tone="alarm" size={64} icon="call" onPress={call} />
+                            <Button label={t(`Piga ${EMERGENCY.police}`, `Call ${EMERGENCY.police}`)} variant="outlined" tone="alarm" size={64} icon="call" onPress={call} />
                         ) : (
-                            <Button label="SOS sasa" tone="alarm" size={64} onPress={() => router.push(practice ? '/sos?practice=1' : '/sos')} accessibilityHint="Una sekunde 5 za kughairi." />
+                            <Button
+                                label={t('SOS sasa', 'SOS now')}
+                                tone="alarm"
+                                size={64}
+                                onPress={() => router.push(practice ? '/sos?practice=1' : '/sos')}
+                                accessibilityHint={t('Una sekunde 5 za kughairi.', 'You have 5 seconds to cancel.')}
+                            />
                         )}
                     </View>
                     <View style={styles.half}>
                         <Button
-                            label={trip && !alert ? 'Nimefika salama' : 'Niko salama'}
+                            label={trip && !alert ? t('Nimefika salama', 'I arrived safely') : t('Niko salama', 'I am safe')}
                             tone="stamp"
                             size={64}
                             icon="check"
                             onPress={() => router.push(`/pin?action=finish${suffix}`)}
-                            accessibilityHint="Utaombwa PIN yako."
+                            accessibilityHint={t('Utaombwa PIN yako.', 'You will be asked for your PIN.')}
                         />
                     </View>
                 </View>
@@ -152,7 +173,7 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
             <View style={styles.actions}>
                 {alert ? (
                     <Button
-                        label={active.smsAt ? 'Tuma SMS tena' : 'Tuma SMS'}
+                        label={active.smsAt ? t('Tuma SMS tena', 'Send the text again') : t('Tuma SMS', 'Send text')}
                         variant={active.smsAt ? 'tonal' : 'filled'}
                         tone={active.smsAt ? 'ink' : 'alarm'}
                         icon="sms"
@@ -161,14 +182,14 @@ export function ActiveView({ active, profile, tracking, refresh, practice = fals
                     />
                 ) : null}
                 {trip && active.status === 'watching' && !late && !lost ? (
-                    <Button label="Ongeza dakika 15" variant="tonal" icon="more-time" onPress={() => router.push(`/pin?action=extend${suffix}`)} />
+                    <Button label={t('Ongeza dakika 15', 'Add 15 minutes')} variant="tonal" icon="more-time" onPress={() => router.push(`/pin?action=extend${suffix}`)} />
                 ) : null}
                 {practice && trip && active.status === 'watching' && !late ? (
-                    <Button label="Ruka mpaka muda uishe" variant="tonal" icon="fast-forward" onPress={() => skipPractice()} />
+                    <Button label={t('Ruka mpaka muda uishe', 'Skip to when time runs out')} variant="tonal" icon="fast-forward" onPress={() => skipPractice()} />
                 ) : null}
-                {link && !lost ? <Button label="Shiriki link kwa njia nyingine" variant="tonal" icon="share" onPress={shareLink} /> : null}
+                {link && !lost ? <Button label={t('Shiriki link kwa njia nyingine', 'Share the link another way')} variant="tonal" icon="share" onPress={shareLink} /> : null}
                 {!alert ? (
-                    <Button label={`Piga ${EMERGENCY.police} (Polisi)`} variant="text" tone="alarm" icon="call" onPress={call} />
+                    <Button label={t(`Piga ${EMERGENCY.police} (Polisi)`, `Call ${EMERGENCY.police} (Police)`)} variant="text" tone="alarm" icon="call" onPress={call} />
                 ) : null}
             </View>
         </Screen>

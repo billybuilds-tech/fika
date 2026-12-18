@@ -88,6 +88,8 @@ body {
 .status p {
     margin: 0;
     color: var(--ink-soft);
+    /* Before the link opens, the language is not known yet and a message comes in both. */
+    white-space: pre-line;
 }
 
 .status[data-state='alert'] h1,

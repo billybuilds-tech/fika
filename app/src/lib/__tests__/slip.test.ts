@@ -1,3 +1,4 @@
+import { setLang } from '../i18n';
 import { duration, readinessLines, sessionLines, timeLeft } from '../slip';
 import type { Active } from '../storage';
 
@@ -94,5 +95,22 @@ describe('times', () => {
 
     it('names durations the way people say them', () => {
         expect([15, 60, 90, 120, 135].map(duration)).toEqual(['dakika 15', 'saa 1', 'saa 1 na nusu', 'saa 2', 'saa 2 na dakika 15']);
+    });
+});
+
+describe('in English', () => {
+    beforeAll(() => setLang('en'));
+    afterAll(() => setLang('sw'));
+
+    it('names durations', () => {
+        expect([15, 60, 90, 120, 135].map(duration)).toEqual(['15 minutes', '1 hour', '1 hour 30 minutes', '2 hours', '2 hours 15 minutes']);
+    });
+
+    it('writes the slip with the same marks', () => {
+        const lines = sessionLines(base, facts);
+        expect(marks(lines)).toEqual({ start: 'done', sms: 'pending', link: 'done', place: 'pending' });
+        expect(lines.map((l) => l.text)).toEqual(['SOS turned on', 'Your text has not gone out yet', 'The tracking link works', 'Finding where you are']);
+        const trip = sessionLines({ ...base, kind: 'trip', status: 'watching', deadline: base.startedAt + 30 * 60_000 }, { ...facts, contacts: 1 });
+        expect(trip.find((l) => l.key === 'server-sms')?.text).toBe('If you do not confirm, your 1 contact gets a text');
     });
 });

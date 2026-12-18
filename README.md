@@ -4,8 +4,9 @@
 
 An Android app for women in Tanzania. Her SOS texts the people she trusts with where she is and lets
 them follow her on a map. For an everyday journey, a trip timer texts them if she does not confirm that
-she arrived. The app is in Swahili, and the name comes from *nimefika salama* ("I have arrived
-safely"), which people already text each other at the end of a journey.
+she arrived. She uses the app in Swahili or English, and the texts her contacts get and the page they
+open come in the same language. The name comes from *nimefika salama* ("I have arrived safely"),
+which people already text each other at the end of a journey.
 
 The app and its server are written and tested on a computer. The app has not run on a phone yet, and
 nothing is released or deployed; [Status](#status) has the details.
@@ -49,9 +50,10 @@ from her phone.
 
 She can also set a duress PIN (*PIN ya hatari*) for when someone forces her to switch the alert off.
 Typed instead of her own PIN, it makes the app look exactly as if the alert had ended. Underneath, her
-location keeps going out under a plain notification ("Fika: Inafanya kazi"), and the server texts her
-contacts that she used the duress PIN and that a message saying she is safe may not be true. Once she
-is safe, she raises an SOS, which brings the alert back into view, and ends it with her own PIN.
+location keeps going out under a plain notification ("Fika: Inafanya kazi", or "Running" in English),
+and the server texts her contacts that she used the duress PIN and that a message saying she is safe
+may not be true. Once she is safe, she raises an SOS, which brings the alert back into view, and ends
+it with her own PIN.
 
 ### Practice
 
@@ -133,7 +135,6 @@ Still to do:
 - Run the app on a phone. Background location, the hand-off to the SMS app and the reminders have not
   been tried on a device.
 - Deploy a server and make a release build.
-- Add English. The app is in Swahili only for now.
 
 It targets Android only and has not been tried on iOS.
 

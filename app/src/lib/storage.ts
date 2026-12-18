@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import type { Secrets } from './crypto';
+import { currentLang, type Lang, setLang } from './i18n';
 import type { PinRecord } from './pin';
 
 // Names, numbers, the PIN hash and the keys of a running session live in SecureStore, which
-// Android encrypts with a key from its keystore. Only sealed locations waiting to be sent go to
-// AsyncStorage, because they are already unreadable without the key.
+// Android encrypts with a key from its keystore. AsyncStorage holds only sealed locations waiting
+// to be sent, which are unreadable without the key, and the language she picked.
 
 export interface Contact {
     name: string;
@@ -44,6 +45,9 @@ export interface Active {
     duress?: boolean;
     // The screens show no running session, though it runs. Cleared when she raises an SOS.
     hidden?: boolean;
+    // The language of the server's texts and the contacts' page, fixed when the session starts.
+    // A sync can run with no screen open, before the saved language has been read.
+    lang?: Lang;
 }
 
 // The last session that ended, kept so the home screen can say how it went. Times only.
@@ -62,6 +66,7 @@ const KEYS = {
     finished: 'fika.finished',
     pendingEnds: 'fika.pending-ends',
     queue: 'fika.queue',
+    lang: 'fika.lang',
 };
 
 async function readJson<T>(key: string): Promise<T | null> {
@@ -97,12 +102,30 @@ export const saveFailures = (failures: Failures) => writeJson(KEYS.failures, fai
 export const loadFinished = () => readJson<Finished>(KEYS.finished);
 export const saveFinished = (finished: Finished) => writeJson(KEYS.finished, finished);
 
-// Wipes everything the app keeps: used by "Futa data yote" in settings.
+// Wipes everything the app keeps: used by "Futa data yote" in settings. The language stays,
+// because setup comes straight after, in the language she was using.
 export async function forgetEverything() {
     for (const key of Object.values(KEYS)) {
         await SecureStore.deleteItemAsync(key).catch(() => {});
     }
     await AsyncStorage.clear();
+    await AsyncStorage.setItem(KEYS.lang, currentLang()).catch(() => {});
+}
+
+// Sets the language for this run from the saved choice. Swahili when there is none.
+export async function loadLang(): Promise<Lang> {
+    try {
+        const saved = await AsyncStorage.getItem(KEYS.lang);
+        if (saved === 'sw' || saved === 'en') setLang(saved);
+    } catch {
+        // Swahili, then.
+    }
+    return currentLang();
+}
+
+export async function saveLang(lang: Lang) {
+    setLang(lang);
+    await AsyncStorage.setItem(KEYS.lang, lang).catch(() => {});
 }
 
 export const loadActive = () => readJson<Active>(KEYS.active);

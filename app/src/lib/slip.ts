@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { clock } from './messages';
 import type { Active, Finished } from './storage';
 
@@ -24,8 +25,11 @@ export interface SessionFacts {
 }
 
 // "watu wako 3 watatumiwa" or "mtu wako 1 atatumiwa"
-const willBeTexted = (n: number) => (n === 1 ? 'mtu wako 1 atatumiwa SMS' : `watu wako ${n} watatumiwa SMS`);
-const people = (n: number) => (n === 1 ? 'mtu 1' : `watu ${n}`);
+const willBeTexted = (n: number) =>
+    n === 1
+        ? t('mtu wako 1 atatumiwa SMS', 'your 1 contact gets a text')
+        : t(`watu wako ${n} watatumiwa SMS`, `your ${n} contacts get a text`);
+const people = (n: number) => (n === 1 ? t('mtu 1', '1 person') : t(`watu ${n}`, `${n} people`));
 
 export function sessionLines(a: Active, facts: SessionFacts): Line[] {
     const lines: Line[] = [];
@@ -37,12 +41,14 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
             key: 'start',
             mark: 'done',
             time: a.startedAt,
-            text: 'Safari imeanza',
-            detail: a.deadline ? `Thibitisha kufika kabla ya saa ${clock(a.deadline)}.` : undefined,
+            text: t('Safari imeanza', 'Trip started'),
+            detail: a.deadline
+                ? t(`Thibitisha kufika kabla ya saa ${clock(a.deadline)}.`, `Confirm you arrived before ${clock(a.deadline)}.`)
+                : undefined,
         });
-        if (a.raisedAt) lines.push({ key: 'raised', mark: 'done', time: a.raisedAt, text: 'Umewasha SOS' });
+        if (a.raisedAt) lines.push({ key: 'raised', mark: 'done', time: a.raisedAt, text: t('Umewasha SOS', 'You turned on SOS') });
     } else {
-        lines.push({ key: 'start', mark: 'done', time: a.startedAt, text: 'SOS imewashwa' });
+        lines.push({ key: 'start', mark: 'done', time: a.startedAt, text: t('SOS imewashwa', 'SOS turned on') });
     }
 
     if (a.status === 'alert') {
@@ -52,16 +58,22 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
                       key: 'sms',
                       mark: 'done',
                       time: a.smsAt,
-                      text: `SMS imeandaliwa kwa ${people(a.smsCount)}`,
-                      detail: 'Hakikisha ulibonyeza Tuma kwenye app ya SMS.',
+                      text: t(`SMS imeandaliwa kwa ${people(a.smsCount)}`, `Text written for ${people(a.smsCount)}`),
+                      detail: t('Hakikisha ulibonyeza Tuma kwenye app ya SMS.', 'Make sure you pressed Send in your messages app.'),
                   }
-                : { key: 'sms', mark: 'pending', time: null, text: 'SMS yako bado haijatumwa', detail: 'Bonyeza "Tuma SMS" hapa chini.' }
+                : {
+                      key: 'sms',
+                      mark: 'pending',
+                      time: null,
+                      text: t('SMS yako bado haijatumwa', 'Your text has not gone out yet'),
+                      detail: t('Bonyeza "Tuma SMS" hapa chini.', 'Press "Send text" below.'),
+                  }
         );
         if (a.synced && (trip || a.notifies)) {
             lines.push(
                 a.notified
-                    ? { key: 'server-sms', mark: 'done', time: null, text: 'Huduma imewatumia watu wako SMS ya SOS' }
-                    : { key: 'server-sms', mark: 'pending', time: null, text: 'Huduma inawatumia watu wako SMS ya SOS' }
+                    ? { key: 'server-sms', mark: 'done', time: null, text: t('Huduma imewatumia watu wako SMS ya SOS', 'The service texted your contacts about the SOS') }
+                    : { key: 'server-sms', mark: 'pending', time: null, text: t('Huduma inawatumia watu wako SMS ya SOS', 'The service is texting your contacts about the SOS') }
             );
         }
     } else if (a.status === 'watching' && !lost) {
@@ -69,7 +81,7 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
             key: 'server-sms',
             mark: 'pending',
             time: a.deadline,
-            text: `Usipothibitisha, ${willBeTexted(facts.contacts)}`,
+            text: t(`Usipothibitisha, ${willBeTexted(facts.contacts)}`, `If you do not confirm, ${willBeTexted(facts.contacts)}`),
         });
     } else if (a.status === 'overdue' && !lost) {
         lines.push(
@@ -78,10 +90,18 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
                       key: 'server-sms',
                       mark: 'failed',
                       time: a.deadline,
-                      text: 'Muda umepita na watu wako wametumiwa SMS',
-                      detail: 'Kama uko salama, bonyeza "Nimefika salama" ili wapate SMS kwamba uko salama.',
+                      text: t('Muda umepita na watu wako wametumiwa SMS', 'Time ran out and your contacts got a text'),
+                      detail: t(
+                          'Kama uko salama, bonyeza "Nimefika salama" ili wapate SMS kwamba uko salama.',
+                          'If you are safe, press "I arrived safely" so they get a text saying so.'
+                      ),
                   }
-                : { key: 'server-sms', mark: 'failed', time: a.deadline, text: 'Muda umepita, watu wako wanatumiwa SMS' }
+                : {
+                      key: 'server-sms',
+                      mark: 'failed',
+                      time: a.deadline,
+                      text: t('Muda umepita, watu wako wanatumiwa SMS', 'Time ran out, your contacts are getting a text'),
+                  }
         );
     }
 
@@ -90,8 +110,11 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
             key: 'link',
             mark: 'failed',
             time: null,
-            text: 'Hakuna link ya kufuatilia',
-            detail: 'Toleo hili la app halina huduma ya kufuatilia. SMS yako ina ramani ya ulipokuwa tu.',
+            text: t('Hakuna link ya kufuatilia', 'No tracking link'),
+            detail: t(
+                'Toleo hili la app halina huduma ya kufuatilia. SMS yako ina ramani ya ulipokuwa tu.',
+                'This version of the app has no tracking service. Your text only has a map of where you were.'
+            ),
         });
         return lines;
     }
@@ -100,14 +123,23 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
             key: 'link',
             mark: 'failed',
             time: null,
-            text: 'Huduma haiijui safari hii tena',
-            detail: 'Muda ukiisha, hakuna atakayetumiwa SMS. Maliza safari hii kisha uanze nyingine.',
+            text: t('Huduma haiijui safari hii tena', 'The service no longer knows about this trip'),
+            detail: t(
+                'Muda ukiisha, hakuna atakayetumiwa SMS. Maliza safari hii kisha uanze nyingine.',
+                'If time runs out, nobody will get a text. End this trip and start another.'
+            ),
         });
     } else {
         lines.push(
             a.synced
-                ? { key: 'link', mark: 'done', time: null, text: 'Link ya kufuatilia inafanya kazi' }
-                : { key: 'link', mark: 'pending', time: null, text: 'Link inasubiri mtandao', detail: 'Itaanza kufanya kazi mtandao ukirudi.' }
+                ? { key: 'link', mark: 'done', time: null, text: t('Link ya kufuatilia inafanya kazi', 'The tracking link works') }
+                : {
+                      key: 'link',
+                      mark: 'pending',
+                      time: null,
+                      text: t('Link inasubiri mtandao', 'The link is waiting for a connection'),
+                      detail: t('Itaanza kufanya kazi mtandao ukirudi.', 'It starts working when the connection is back.'),
+                  }
         );
     }
 
@@ -116,8 +148,8 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
             key: 'place',
             mark: 'failed',
             time: null,
-            text: 'Mahali pako hapatumwi',
-            detail: 'Ruhusu mahali kwenye mipangilio ya simu.',
+            text: t('Mahali pako hapatumwi', 'Your location is not being sent'),
+            detail: t('Ruhusu mahali kwenye mipangilio ya simu.', 'Allow location in the phone settings.'),
         });
         return lines;
     }
@@ -126,19 +158,25 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
             key: 'place',
             mark: 'live',
             time: a.lastSentAt,
-            text: 'Mahali pako panatumwa',
-            detail: a.lastAccuracy === null ? undefined : `Usahihi wa mwisho: takriban mita ${a.lastAccuracy}.`,
+            text: t('Mahali pako panatumwa', 'Your location is being sent'),
+            detail:
+                a.lastAccuracy === null
+                    ? undefined
+                    : t(`Usahihi wa mwisho: takriban mita ${a.lastAccuracy}.`, `Last accuracy: about ${a.lastAccuracy} metres.`),
         });
     } else {
-        lines.push({ key: 'place', mark: 'pending', time: null, text: 'Inatafuta mahali ulipo' });
+        lines.push({ key: 'place', mark: 'pending', time: null, text: t('Inatafuta mahali ulipo', 'Finding where you are') });
     }
     if (facts.tracking === 'foreground') {
         lines.push({
             key: 'foreground',
             mark: 'failed',
             time: null,
-            text: 'Mahali patatumwa app ikiwa wazi tu',
-            detail: 'Ruhusu mahali muda wote ili kuendelea hata skrini ikizimwa.',
+            text: t('Mahali patatumwa app ikiwa wazi tu', 'Location is sent only while the app is open'),
+            detail: t(
+                'Ruhusu mahali muda wote ili kuendelea hata skrini ikizimwa.',
+                'Allow location all the time so it keeps going when the screen is off.'
+            ),
         });
     }
     return lines;
@@ -166,35 +204,56 @@ export function readinessLines(r: Readiness): Line[] {
             key: 'pending-end',
             mark: 'pending',
             time: null,
-            text: 'Bado tunaiambia huduma kwamba uko salama',
-            detail: 'Itajaribu tena mtandao ukirudi, ili watu wako wasitumiwe SMS bila sababu.',
+            text: t('Bado tunaiambia huduma kwamba uko salama', 'Still telling the service that you are safe'),
+            detail: t(
+                'Itajaribu tena mtandao ukirudi, ili watu wako wasitumiwe SMS bila sababu.',
+                'It tries again when the connection is back, so your contacts do not get a text for nothing.'
+            ),
         });
     }
     lines.push(
         r.contacts.length > 0
-            ? { key: 'contacts', mark: 'done', time: null, text: `Watu wa dharura: ${r.contacts.length}`, detail: r.contacts.join(', ') }
-            : { key: 'contacts', mark: 'failed', time: null, text: 'Hakuna watu wa dharura', detail: 'Waongeze kwenye mipangilio.' }
+            ? {
+                  key: 'contacts',
+                  mark: 'done',
+                  time: null,
+                  text: t(`Watu wa dharura: ${r.contacts.length}`, `Emergency contacts: ${r.contacts.length}`),
+                  detail: r.contacts.join(', '),
+              }
+            : {
+                  key: 'contacts',
+                  mark: 'failed',
+                  time: null,
+                  text: t('Hakuna watu wa dharura', 'No emergency contacts'),
+                  detail: t('Waongeze kwenye mipangilio.', 'Add them in settings.'),
+              }
     );
     lines.push(
         r.location === 'always'
-            ? { key: 'location', mark: 'done', time: null, text: 'Ruhusa ya mahali: muda wote' }
+            ? { key: 'location', mark: 'done', time: null, text: t('Ruhusa ya mahali: muda wote', 'Location: allowed all the time') }
             : r.location === 'while-open'
               ? {
                     key: 'location',
                     mark: 'failed',
                     time: null,
-                    text: 'Ruhusa ya mahali: app ikiwa wazi tu',
-                    detail: 'Skrini ikizimwa, mahali pako hapatatumwa.',
+                    text: t('Ruhusa ya mahali: app ikiwa wazi tu', 'Location: only while the app is open'),
+                    detail: t('Skrini ikizimwa, mahali pako hapatatumwa.', 'When the screen is off, your location will not be sent.'),
                 }
-              : { key: 'location', mark: 'failed', time: null, text: 'Hakuna ruhusa ya mahali', detail: 'SMS ya SOS itaenda bila ramani.' }
+              : {
+                    key: 'location',
+                    mark: 'failed',
+                    time: null,
+                    text: t('Hakuna ruhusa ya mahali', 'Location not allowed'),
+                    detail: t('SMS ya SOS itaenda bila ramani.', 'The SOS text will go without a map.'),
+                }
     );
     if (!r.notifications) {
         lines.push({
             key: 'notifications',
             mark: 'failed',
             time: null,
-            text: 'Arifa zimezimwa',
-            detail: 'Hutakumbushwa muda wa safari ukikaribia kuisha.',
+            text: t('Arifa zimezimwa', 'Notifications are off'),
+            detail: t('Hutakumbushwa muda wa safari ukikaribia kuisha.', 'You will not be reminded when a trip is about to run out.'),
         });
     }
     if (!r.server) {
@@ -202,22 +261,34 @@ export function readinessLines(r: Readiness): Line[] {
             key: 'server',
             mark: 'failed',
             time: null,
-            text: 'Hakuna huduma ya kufuatilia',
-            detail: 'SOS itatuma SMS pekee, bila link. Safari haziwezekani.',
+            text: t('Hakuna huduma ya kufuatilia', 'No tracking service'),
+            detail: t('SOS itatuma SMS pekee, bila link. Safari haziwezekani.', 'SOS sends a text only, with no link. Trips are not available.'),
         });
     }
     lines.push(
         r.pin
-            ? { key: 'pin', mark: 'done', time: null, text: 'PIN imewekwa' }
-            : { key: 'pin', mark: 'failed', time: null, text: 'PIN haijawekwa', detail: 'Iweke kwenye mipangilio.' }
+            ? { key: 'pin', mark: 'done', time: null, text: t('PIN imewekwa', 'PIN is set') }
+            : {
+                  key: 'pin',
+                  mark: 'failed',
+                  time: null,
+                  text: t('PIN haijawekwa', 'No PIN yet'),
+                  detail: t('Iweke kwenye mipangilio.', 'Set one in settings.'),
+              }
     );
     if (r.finished) {
         lines.push({
             key: 'finished',
             mark: 'done',
             time: r.finished.endedAt,
-            text: r.finished.kind === 'trip' ? 'Safari ya mwisho iliisha salama' : 'SOS ya mwisho ilizimwa',
-            detail: `${day(r.finished.startedAt)}, saa ${clock(r.finished.startedAt)} hadi ${clock(r.finished.endedAt)}`,
+            text:
+                r.finished.kind === 'trip'
+                    ? t('Safari ya mwisho iliisha salama', 'Your last trip ended safely')
+                    : t('SOS ya mwisho ilizimwa', 'Your last SOS was turned off'),
+            detail: t(
+                `${day(r.finished.startedAt)}, saa ${clock(r.finished.startedAt)} hadi ${clock(r.finished.endedAt)}`,
+                `${day(r.finished.startedAt)}, ${clock(r.finished.startedAt)} to ${clock(r.finished.endedAt)}`
+            ),
         });
     }
     return lines;
@@ -234,11 +305,13 @@ export function timeLeft(ms: number): string {
 }
 
 // 15 → "dakika 15", 90 → "saa 1 na nusu", 120 → "saa 2"
+// 15 → "15 minutes", 90 → "1 hour 30 minutes", 120 → "2 hours"
 export function duration(minutes: number): string {
-    if (minutes < 60) return `dakika ${minutes}`;
+    if (minutes < 60) return t(`dakika ${minutes}`, `${minutes} minutes`);
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    if (m === 0) return `saa ${h}`;
-    if (m === 30) return `saa ${h} na nusu`;
-    return `saa ${h} na dakika ${m}`;
+    const hours = h === 1 ? '1 hour' : `${h} hours`;
+    if (m === 0) return t(`saa ${h}`, hours);
+    if (m === 30) return t(`saa ${h} na nusu`, `${hours} 30 minutes`);
+    return t(`saa ${h} na dakika ${m}`, `${hours} ${m} minutes`);
 }

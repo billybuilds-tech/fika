@@ -1,8 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { ApiError } from '../lib/api';
 import { locationAccess } from '../lib/device';
 import { explain, type Problem } from '../lib/errors';
+import { t, useLang } from '../lib/i18n';
 import { clock } from '../lib/messages';
 import { startPracticeTrip } from '../lib/practice';
 import { startTrip } from '../lib/session';
@@ -20,6 +22,7 @@ const CHOICES = [15, 30, 45, 60, 90, 120, 180, 240];
 
 export default function Trip() {
     const { c } = useTheme();
+    useLang();
     const practice = useLocalSearchParams<{ practice?: string }>().practice === '1';
     const now = useNow(15_000);
     const [minutes, setMinutes] = useState(30);
@@ -37,7 +40,7 @@ export default function Trip() {
         try {
             const profile = await loadProfile();
             if (!profile || profile.contacts.length === 0) {
-                setProblem({ title: 'Hakuna watu wa dharura', body: 'Waongeze kwenye mipangilio kwanza.' });
+                setProblem({ title: t('Hakuna watu wa dharura', 'No emergency contacts'), body: t('Waongeze kwenye mipangilio kwanza.', 'Add them in settings first.') });
                 return;
             }
             if (await loadActive()) {
@@ -47,25 +50,37 @@ export default function Trip() {
             await startTrip(profile, minutes);
             router.back();
         } catch (error) {
-            const p = explain(error);
+            // A build with no server fails with status 0 too, and explain() says so.
+            const offline = error instanceof ApiError && error.status === 0 && error.code !== 'no_server';
             setProblem(
-                p.title === 'Hakuna mtandao'
-                    ? { title: 'Hakuna mtandao', body: 'Safari inahitaji mtandao mwanzoni, ili huduma iweze kuwatumia watu wako SMS muda ukiisha. Jaribu tena, au tumia SOS ukihitaji msaada sasa.' }
-                    : p
+                offline
+                    ? {
+                          title: t('Hakuna mtandao', 'No connection'),
+                          body: t(
+                              'Safari inahitaji mtandao mwanzoni, ili huduma iweze kuwatumia watu wako SMS muda ukiisha. Jaribu tena, au tumia SOS ukihitaji msaada sasa.',
+                              'A trip needs a connection at the start, so the service can text your contacts when time runs out. Try again, or use SOS if you need help now.'
+                          ),
+                      }
+                    : explain(error)
             );
         } finally {
             setBusy(false);
         }
     }
 
+    const confirmBy = t('Utathibitisha kufika kabla ya saa', 'You will confirm you arrived before');
+
     return (
         <Screen
-            bar={<TopBar title="Nifuatilie mpaka nifike" back />}
-            footer={<Button label="Anza safari" size={64} icon="directions-walk" busy={busy} onPress={start} />}
+            bar={<TopBar title={t('Nifuatilie mpaka nifike', 'Watch me until I arrive')} back />}
+            footer={<Button label={t('Anza safari', 'Start trip')} size={64} icon="directions-walk" busy={busy} onPress={start} />}
         >
             {practice ? <PracticeBanner /> : null}
             <Text variant="bodyLarge" color={c.inkSoft}>
-                Chagua muda unaohitaji kufika. Usipothibitisha kwamba umefika, watu wako watatumiwa SMS yenye link ya kuona ulipo.
+                {t(
+                    'Chagua muda unaohitaji kufika. Usipothibitisha kwamba umefika, watu wako watatumiwa SMS yenye link ya kuona ulipo.',
+                    'Choose how long you need to get there. If you do not confirm you arrived, your contacts get a text with a link that shows where you are.'
+                )}
             </Text>
 
             <View style={styles.grid} accessibilityRole="radiogroup">
@@ -89,9 +104,9 @@ export default function Trip() {
                 })}
             </View>
 
-            <View style={[styles.when, { borderColor: c.rule }]} accessible accessibilityLabel={`Utathibitisha kufika kabla ya saa ${clock(now + minutes * 60_000)}`}>
+            <View style={[styles.when, { borderColor: c.rule }]} accessible accessibilityLabel={`${confirmBy} ${clock(now + minutes * 60_000)}`}>
                 <Text variant="bodyMedium" color={c.inkSoft}>
-                    Utathibitisha kufika kabla ya saa
+                    {confirmBy}
                 </Text>
                 <Text variant="headline" tabular>
                     {clock(now + minutes * 60_000)}
@@ -116,8 +131,14 @@ function LocationHint() {
     return (
         <Text variant="bodyMedium" color={c.inkSoft}>
             {access === 'denied'
-                ? 'Mahali hapajaruhusiwa, kwa hiyo link haitaonyesha ulipo. SMS bado zitatumwa muda ukiisha.'
-                : 'Mahali pataonekana app ikiwa wazi tu. Ruhusu mahali muda wote kwenye mipangilio ili kuendelea hata skrini ikizimwa.'}
+                ? t(
+                      'Mahali hapajaruhusiwa, kwa hiyo link haitaonyesha ulipo. SMS bado zitatumwa muda ukiisha.',
+                      'Location is not allowed, so the link will not show where you are. The texts still go out when time runs out.'
+                  )
+                : t(
+                      'Mahali pataonekana app ikiwa wazi tu. Ruhusu mahali muda wote kwenye mipangilio ili kuendelea hata skrini ikizimwa.',
+                      'Your location shows only while the app is open. Allow location all the time in settings so it keeps going when the screen is off.'
+                  )}
         </Text>
     );
 }

@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { t } from '../lib/i18n';
 import { IconButton } from './Button';
 import { Text } from './Text';
 import { space, useTheme } from './theme';
@@ -20,7 +21,7 @@ export function TopBar({ title, titleColor, back, actions }: TopBarProps) {
     return (
         <View style={styles.bar}>
             {back ? (
-                <IconButton icon="arrow-back" label="Rudi" onPress={typeof back === 'function' ? back : () => router.back()} />
+                <IconButton icon="arrow-back" label={t('Rudi', 'Back')} onPress={typeof back === 'function' ? back : () => router.back()} />
             ) : (
                 <View style={styles.barInset} />
             )}

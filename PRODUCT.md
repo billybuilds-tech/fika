@@ -39,13 +39,13 @@ Let a woman tell the people she trusts where she is when something goes wrong, a
 - Duress PIN ("PIN ya hatari", added 2026-12-18): typed when ending, the app looks as if it ended, while sharing goes on under a plain notification and the server texts the contacts. Raising an SOS brings it back into view.
 - Practice ("Fanya mazoezi", added 2026-12-18): an SOS or a trip through the same screens, in memory only, marked as practice; nothing is texted, shared or called. The PIN is checked the real way.
 - Locations are deleted as soon as the person says they are safe; the session is forgotten a day later.
-- Swahili only in the first version; English may come later.
+- Swahili or English, chosen in the first setup step and in settings (English added 2026-12-18). The texts the server sends and the contacts' page come in the language she chose; messages shown before the page knows it come in both.
 - Expo (React Native) for the app, a small Node server, Leaflet and OpenStreetMap for the contacts' map page.
 - Name: Fika, chosen by Billy on 2026-12-18 from Fika, Ngao, Bega and Nimefika. It comes from "nimefika salama" and "ufike salama".
 
 ## Brand Commitments
 
-- Plain, calm Swahili. Never alarmist, never blaming, never cute about danger.
+- Plain, calm Swahili and English. Never alarmist, never blaming, never cute about danger.
 - The person is the one in control: nothing is shared unless she starts it.
 
 ## Evidence on Hand

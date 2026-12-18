@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { BRAND } from '../lib/brand';
 import { EMERGENCY } from '../lib/config';
 import { dial } from '../lib/device';
+import { t } from '../lib/i18n';
 import { readinessLines, type Readiness } from '../lib/slip';
 import type { Profile } from '../lib/storage';
 import { Button, IconButton } from '../ui/Button';
@@ -19,11 +20,11 @@ export function HomeView({ profile, readiness }: { profile: Profile; readiness: 
 
     return (
         <Screen
-            bar={<TopBar title={BRAND} actions={<IconButton icon="settings" label="Mipangilio" onPress={() => router.push('/settings')} />} />}
+            bar={<TopBar title={BRAND} actions={<IconButton icon="settings" label={t('Mipangilio', 'Settings')} onPress={() => router.push('/settings')} />} />}
             footer={
                 <>
                     <Button
-                        label="Nifuatilie mpaka nifike"
+                        label={t('Nifuatilie mpaka nifike', 'Watch me until I arrive')}
                         variant="outlined"
                         size={64}
                         icon="directions-walk"
@@ -32,35 +33,38 @@ export function HomeView({ profile, readiness }: { profile: Profile; readiness: 
                     />
                     <Button
                         label="SOS"
-                        note={n === 1 ? 'Inamtumia SMS mtu wako 1' : `Inawatumia SMS watu wako ${n}`}
+                        note={n === 1 ? t('Inamtumia SMS mtu wako 1', 'Texts your 1 contact') : t(`Inawatumia SMS watu wako ${n}`, `Texts your ${n} contacts`)}
                         tone="alarm"
                         size={96}
                         onPress={() => router.push('/sos')}
-                        accessibilityHint="Una sekunde 5 za kughairi kabla haijatumwa."
+                        accessibilityHint={t('Una sekunde 5 za kughairi kabla haijatumwa.', 'You have 5 seconds to cancel before it goes out.')}
                     />
                     <View style={styles.calls}>
                         <View style={styles.call}>
-                            <Button label={`Piga ${EMERGENCY.police}`} note="Polisi" variant="text" icon="call" onPress={() => dial(EMERGENCY.police)} />
+                            <Button label={t(`Piga ${EMERGENCY.police}`, `Call ${EMERGENCY.police}`)} note={t('Polisi', 'Police')} variant="text" icon="call" onPress={() => dial(EMERGENCY.police)} />
                         </View>
                         <View style={styles.call}>
-                            <Button label={`Piga ${EMERGENCY.helpline}`} note="Msaada, bure" variant="text" icon="call" onPress={() => dial(EMERGENCY.helpline)} />
+                            <Button label={t(`Piga ${EMERGENCY.helpline}`, `Call ${EMERGENCY.helpline}`)} note={t('Msaada, bure', 'Helpline, free')} variant="text" icon="call" onPress={() => dial(EMERGENCY.helpline)} />
                         </View>
                     </View>
                 </>
             }
         >
             <Text variant="headline" accessibilityRole="header">
-                {broken ? 'Kuna cha kurekebisha' : 'Uko tayari'}
+                {broken ? t('Kuna cha kurekebisha', 'Something needs fixing') : t('Uko tayari', 'You are ready')}
             </Text>
             <Slip lines={lines} />
             {broken ? (
-                <Button label="Rekebisha kwenye mipangilio" variant="tonal" icon="tune" onPress={() => router.push('/settings')} />
+                <Button label={t('Rekebisha kwenye mipangilio', 'Fix it in settings')} variant="tonal" icon="tune" onPress={() => router.push('/settings')} />
             ) : (
                 <>
                     <Text variant="bodyMedium" color={c.inkSoft}>
-                        Ukibonyeza SOS, una sekunde 5 za kughairi. Kisha SMS yenye mahali ulipo inafunguliwa tayari kutumwa.
+                        {t(
+                            'Ukibonyeza SOS, una sekunde 5 za kughairi. Kisha SMS yenye mahali ulipo inafunguliwa tayari kutumwa.',
+                            'When you press SOS, you have 5 seconds to cancel. Then a text with where you are opens, ready to send.'
+                        )}
                     </Text>
-                    <Button label="Fanya mazoezi bila kutuma SMS" variant="tonal" icon="school" onPress={() => router.push('/practice')} />
+                    <Button label={t('Fanya mazoezi bila kutuma SMS', 'Practise without sending texts')} variant="tonal" icon="school" onPress={() => router.push('/practice')} />
                 </>
             )}
         </Screen>

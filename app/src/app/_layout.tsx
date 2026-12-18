@@ -1,9 +1,10 @@
 import * as Notifications from 'expo-notifications';
 import { Stack } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prepareNotifications, resumeTracking, sync } from '../lib/session';
+import { loadLang } from '../lib/storage';
 import { useTheme } from '../ui/theme';
 
 // Trip reminders show even while the app is open.
@@ -18,14 +19,22 @@ Notifications.setNotificationHandler({
 
 export default function Root() {
     const { c } = useTheme();
+    // The first screen waits for the saved language, so it never shows in the wrong one first.
+    const [ready, setReady] = useState(false);
 
     useEffect(() => {
-        prepareNotifications().catch(() => {});
+        const loaded = loadLang().finally(() => {
+            setReady(true);
+            prepareNotifications().catch(() => {});
+        });
         // Tells the server about anything that ended or started while it could not be reached,
-        // and starts sharing again if Android killed the app while a session was running.
+        // and starts sharing again if Android killed the app while a session was running. Both
+        // wait for the language: a session registered now carries it for the server's texts.
         const wake = () => {
-            sync().catch(() => {});
-            resumeTracking().catch(() => {});
+            loaded.finally(() => {
+                sync().catch(() => {});
+                resumeTracking().catch(() => {});
+            });
         };
         wake();
         const sub = AppState.addEventListener('change', (state) => {
@@ -33,6 +42,8 @@ export default function Root() {
         });
         return () => sub.remove();
     }, []);
+
+    if (!ready) return null;
 
     return (
         <SafeAreaProvider>

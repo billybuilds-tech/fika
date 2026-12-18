@@ -128,3 +128,50 @@ describe('the duress PIN', () => {
         assert.equal(res.status, 409);
     });
 });
+
+describe('the texts, in the language she uses the app in', () => {
+    const english = (phone) => ({ name: 'Asha Mussa', contacts: CONTACTS, link: phone.link, lang: 'en' });
+
+    test('are in English for an SOS when she asks for English', async () => {
+        const phone = newSession();
+        await s.call('/api/session', { method: 'PUT', token: phone.writeToken, body: { ...sosBody(phone), notify: english(phone) } });
+        await s.tick();
+        assert.match(s.sent[0].message, /^Fika: Asha Mussa pressed SOS and needs help now\./);
+        assert.ok(s.sent[0].message.includes(phone.link));
+
+        await patch(phone, { duress: true });
+        await s.tick();
+        assert.match(s.sent[1].message, /duress PIN/);
+        assert.match(s.sent[1].message, /Do not trust a message that they are safe/);
+    });
+
+    test('stay in English for a trip that runs out, and for the "safe" message after it', async () => {
+        const phone = newSession();
+        await s.call('/api/session', { method: 'PUT', token: phone.writeToken, body: tripBody(phone, s.clock, { notify: { lang: 'en' } }) });
+        s.clock.now += 31 * MINUTE;
+        await s.tick();
+        assert.match(s.sent[0].message, /was due to confirm arriving safely by \d\d:\d\d, but has not/);
+
+        await s.call('/api/session', { method: 'DELETE', token: phone.writeToken });
+        await s.tick();
+        assert.equal(s.sent[1].message, 'Fika: Asha Mussa has confirmed they are safe. Thank you for looking out for them.');
+    });
+
+    test('are in Swahili when the phone does not say, as phones from before English do', async () => {
+        const { phone } = await sos();
+        await s.tick();
+        assert.match(s.sent[0].message, /amebonyeza SOS/);
+        assert.ok(phone);
+    });
+
+    test('are refused in a language the server does not have', async () => {
+        const phone = newSession();
+        const res = await s.call('/api/session', {
+            method: 'PUT',
+            token: phone.writeToken,
+            body: { ...sosBody(phone), notify: { ...english(phone), lang: 'fr' } },
+        });
+        assert.equal(res.status, 400);
+        assert.equal((await res.json()).error, 'bad_lang');
+    });
+});

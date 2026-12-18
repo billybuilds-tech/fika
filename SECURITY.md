@@ -19,7 +19,7 @@ When she starts an SOS or a trip, the phone makes the session's secrets. The ser
 
 - The write token, 256 random bits, goes with every request from the phone and proves the session
   is hers.
-- The key, 256 random bits, encrypts her name and her locations.
+- The key, 256 random bits, encrypts her name, the language of the contacts' page and her locations.
 - The view token is the first 128 bits of SHA-256(`fika-view-v1` || write token).
 
 The link her contacts get is `https://<server>/v#<view token>.<key>`. Browsers do not send the part
@@ -32,7 +32,7 @@ view token was made from the write token. Someone who has only the link cannot w
 token, so they cannot register the session before her phone does and take it over.
 
 Each encrypted value is a fresh 96-bit random nonce, the AES-256-GCM ciphertext and its tag. The
-associated data is `fika-profile-v1` for her name and `fika-point-v1` for a location, so a location
+associated data is `fika-profile-v1` for her name and language and `fika-point-v1` for a location, so a location
 cannot be passed off as a name or the other way round. The phone uses
 [@noble/ciphers](https://github.com/paulmillr/noble-ciphers) and the contacts' page uses Web Crypto.
 Both test suites open the sample in [`test-vectors/sealed.json`](test-vectors/sealed.json), which keeps
@@ -43,9 +43,9 @@ the two sides on the same format.
 | Data | Form | Deleted |
 |---|---|---|
 | Session: kind, status, deadline, times | Plain | 24 hours after it ends, or after 7 days without a location |
-| Her name | Encrypted with the session key | With the session |
+| Her name and the language of the contacts' page | Encrypted with the session key | With the session |
 | Locations, at most the newest 5,000 | Encrypted with the session key | As soon as she ends |
-| Who to text: her name, up to five numbers, the link | Encrypted with `VAULT_KEY` | When she ends |
+| Who to text: her name, up to five numbers, the link, the language of the texts | Encrypted with `VAULT_KEY` | When she ends |
 | Whether she used the duress PIN | Plain | With the session |
 | Text messages waiting to go out | Encrypted with `VAULT_KEY` | When sent, or when the session ends |
 | Texts sent per number per day | HMAC of the number, keyed from `VAULT_KEY` | After two days |
@@ -74,7 +74,7 @@ behind one address, so tight limits would block real people; these only slow dow
 
 - Her name, her contacts, the PIN hash and the running session's tokens and key are kept with
   `expo-secure-store`, which encrypts them with a key from the Android Keystore. Locations waiting to
-  be sent sit in AsyncStorage, already encrypted.
+  be sent sit in AsyncStorage, already encrypted, next to her choice of language in plain text.
 - `allowBackup` is off, so none of this goes into Android backups.
 - The PIN is 4 to 6 digits, stored as PBKDF2-SHA256 with 20,000 iterations and a random salt. The wait
   after wrong tries is what protects it. Against someone who copied the storage off the phone, a hash

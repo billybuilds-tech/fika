@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native';
+import { t } from '../lib/i18n';
 import { Button } from './Button';
 import { Text } from './Text';
 import { radius, space, useTheme } from './theme';
@@ -8,12 +9,13 @@ import { radius, space, useTheme } from './theme';
 // reach the outside world.
 export function PracticeBanner({ note, onLeave }: { note?: string | null; onLeave?: () => void }) {
     const { c } = useTheme();
+    const what = t('Hakuna SMS inayotumwa na mahali pako hapatumwi popote.', 'No texts go out and your location is not sent anywhere.');
     return (
         <View style={[styles.box, { backgroundColor: c.raised, borderColor: c.outline }]}>
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={['Mazoezi. Hakuna SMS inayotumwa na mahali pako hapatumwi popote.', note].filter(Boolean).join(' ')}>
-                <Text variant="titleMedium">Mazoezi</Text>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={[`${t('Mazoezi', 'Practice')}. ${what}`, note].filter(Boolean).join(' ')}>
+                <Text variant="titleMedium">{t('Mazoezi', 'Practice')}</Text>
                 <Text variant="bodyMedium" color={c.inkSoft}>
-                    Hakuna SMS inayotumwa na mahali pako hapatumwi popote.
+                    {what}
                 </Text>
                 {note ? (
                     <Text variant="bodyMedium" style={styles.note}>
@@ -21,7 +23,7 @@ export function PracticeBanner({ note, onLeave }: { note?: string | null; onLeav
                     </Text>
                 ) : null}
             </View>
-            {onLeave ? <Button label="Maliza mazoezi" variant="text" icon="close" onPress={onLeave} /> : null}
+            {onLeave ? <Button label={t('Maliza mazoezi', 'End practice')} variant="text" icon="close" onPress={onLeave} /> : null}
         </View>
     );
 }

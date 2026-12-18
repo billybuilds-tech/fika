@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { ApiError, createSession, endSession, moveDeadline, type Notify, raiseAlert, raiseDuress, readState, sendPoints, type ServerState } from './api';
 import { API_URL } from './config';
 import { hashToken, keyBytes, newSecrets, seal, viewerLink, type Secrets } from './crypto';
+import { currentLang, type Lang, t } from './i18n';
 import { clock, type Place } from './messages';
 import type { TrackingMode } from './slip';
 import {
@@ -35,12 +36,14 @@ export const linkFor = (active: Active) => (HAS_SERVER ? viewerLink(API_URL, act
 // when it runs out, and the screen has to say so.
 export const tripLost = (active: Active) => active.kind === 'trip' && active.status !== 'alert' && !active.synced;
 
-const sealProfile = (secrets: Secrets, name: string) => seal(keyBytes(secrets), { name }, 'profile');
+// The contacts' page shows its words in the language of the session.
+const sealProfile = (secrets: Secrets, name: string, lang: Lang) => seal(keyBytes(secrets), { name, lang }, 'profile');
 
-const notifyFor = (profile: Profile, secrets: Secrets): Notify => ({
+const notifyFor = (profile: Profile, secrets: Secrets, lang: Lang): Notify => ({
     name: profile.name,
     contacts: profile.contacts.map((c) => c.phone),
     link: viewerLink(API_URL, secrets),
+    lang,
 });
 
 const fromServer = (state: ServerState): Partial<Active> => ({
@@ -73,18 +76,17 @@ export type { TrackingMode };
 
 // The notification Android requires while locations go out with the screen off. A session
 // ended with the duress PIN keeps going under one that does not say what it is doing.
-const NOTICE = {
-    open: {
-        notificationTitle: 'Mahali ulipo panashirikiwa',
-        notificationBody: 'Watu wako wa dharura wanaona ulipo mpaka useme uko salama.',
-        notificationColor: '#1F5EFF',
-    },
-    quiet: {
-        notificationTitle: 'Fika',
-        notificationBody: 'Inafanya kazi.',
-        notificationColor: '#141821',
-    },
-};
+const notice = (quiet: boolean) =>
+    quiet
+        ? { notificationTitle: 'Fika', notificationBody: t('Inafanya kazi.', 'Running.'), notificationColor: '#141821' }
+        : {
+              notificationTitle: t('Mahali ulipo panashirikiwa', 'Your location is being shared'),
+              notificationBody: t(
+                  'Watu wako wa dharura wanaona ulipo mpaka useme uko salama.',
+                  'Your emergency contacts can see where you are until you say you are safe.'
+              ),
+              notificationColor: '#1F5EFF',
+          };
 
 // Starts sending locations. With background permission this keeps going when the screen is off,
 // under a notification Android requires. Without it, locations go only while the app is open,
@@ -96,7 +98,7 @@ export async function startTracking(kind: 'sos' | 'trip', quiet = false): Promis
             ...TRACKING[kind],
             pausesUpdatesAutomatically: false,
             showsBackgroundLocationIndicator: !quiet,
-            foregroundService: { ...NOTICE[quiet ? 'quiet' : 'open'], killServiceOnDestroy: false },
+            foregroundService: { ...notice(quiet), killServiceOnDestroy: false },
         });
         return 'background';
     } catch {
@@ -217,7 +219,7 @@ export async function noteSms(token: string, count: number) {
 
 export async function prepareNotifications() {
     await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL, {
-        name: 'Vikumbusho vya safari',
+        name: t('Vikumbusho vya safari', 'Trip reminders'),
         importance: Notifications.AndroidImportance.HIGH,
     });
 }
@@ -230,8 +232,11 @@ async function scheduleReminders(deadline: number): Promise<string[]> {
             ids.push(
                 await Notifications.scheduleNotificationAsync({
                     content: {
-                        title: 'Umefika salama?',
-                        body: `Thibitisha kabla ya saa ${clock(deadline)}, la sivyo watu wako watapata SMS.`,
+                        title: t('Umefika salama?', 'Did you arrive safely?'),
+                        body: t(
+                            `Thibitisha kabla ya saa ${clock(deadline)}, la sivyo watu wako watapata SMS.`,
+                            `Confirm before ${clock(deadline)}, or your contacts will get a text.`
+                        ),
                     },
                     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: early, channelId: REMINDER_CHANNEL },
                 })
@@ -240,8 +245,11 @@ async function scheduleReminders(deadline: number): Promise<string[]> {
         ids.push(
             await Notifications.scheduleNotificationAsync({
                 content: {
-                    title: 'Muda wa safari umeisha',
-                    body: 'Kama uko salama, fungua app uthibitishe. Watu wako wanatumiwa SMS sasa.',
+                    title: t('Muda wa safari umeisha', 'Your trip time ran out'),
+                    body: t(
+                        'Kama uko salama, fungua app uthibitishe. Watu wako wanatumiwa SMS sasa.',
+                        'If you are safe, open the app and confirm. Your contacts are getting a text now.'
+                    ),
                 },
                 trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: deadline, channelId: REMINDER_CHANNEL },
             })
@@ -275,6 +283,7 @@ const fresh = (kind: 'sos' | 'trip', secrets: Secrets): Active => ({
     notifies: kind === 'trip',
     duress: false,
     hidden: false,
+    lang: currentLang(),
 });
 
 // SOS never waits for the server. It is saved and tracking starts at once; the server hears
@@ -304,6 +313,7 @@ export async function startTrip(profile: Profile, minutes: number): Promise<Acti
     if (existing) throw new Error('A session is already running');
     const secrets = newSecrets();
     const token = secrets.writeToken;
+    const lang = currentLang();
     let reminders: string[] = [];
     let active: Active | null = null;
     starting.add(token);
@@ -316,12 +326,12 @@ export async function startTrip(profile: Profile, minutes: number): Promise<Acti
         const state = await createSession(token, {
             kind: 'trip',
             viewHash: hashToken(secrets.viewToken),
-            profile: sealProfile(secrets, profile.name),
+            profile: sealProfile(secrets, profile.name, lang),
             deadline: Date.now() + minutes * MINUTE,
-            notify: notifyFor(profile, secrets),
+            notify: notifyFor(profile, secrets, lang),
         });
         reminders = await scheduleReminders(state.deadline ?? Date.now());
-        active = { ...fresh('trip', secrets), ...fromServer(state), synced: true, reminders };
+        active = { ...fresh('trip', secrets), ...fromServer(state), synced: true, reminders, lang };
         await saveActive(active);
     } finally {
         starting.delete(token);
@@ -437,12 +447,14 @@ async function runSync(): Promise<Active | null> {
     if (!active.synced) {
         const profile = await loadProfile();
         if (!profile) return active;
-        const body = { kind: 'sos' as const, viewHash: hashToken(active.secrets.viewToken), profile: sealProfile(active.secrets, profile.name) };
+        // Sessions saved before the language was stored take the current one.
+        const lang = active.lang ?? currentLang();
+        const body = { kind: 'sos' as const, viewHash: hashToken(active.secrets.viewToken), profile: sealProfile(active.secrets, profile.name, lang) };
         try {
             let state: ServerState;
             let notifies = true;
             try {
-                state = await createSession(token, { ...body, notify: notifyFor(profile, active.secrets) });
+                state = await createSession(token, { ...body, notify: notifyFor(profile, active.secrets, lang) });
             } catch (error) {
                 // The server refused the contacts. The live link matters more: register without
                 // them, and her own text message is the one that goes out.

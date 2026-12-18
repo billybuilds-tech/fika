@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { t } from '../lib/i18n';
 import { cleanName, validName } from '../lib/names';
 import { normalizePhone, showPhone } from '../lib/phone';
 import type { Contact } from '../lib/storage';
@@ -29,11 +30,11 @@ export function ContactsEditor({ contacts, onChange, keepOne }: Props) {
     function add() {
         const n = cleanName(name);
         const p = normalizePhone(phone);
-        const badName = validName(n) ? null : 'Andika jina kwa herufi tu, bila namba wala alama.';
+        const badName = validName(n) ? null : t('Andika jina kwa herufi tu, bila namba wala alama.', 'Use letters only, with no numbers or symbols.');
         const badPhone = !p
-            ? 'Andika namba ya simu ya Tanzania, kama 0712 345 678.'
+            ? t('Andika namba ya simu ya Tanzania, kama 0712 345 678.', 'Enter a Tanzanian phone number, like 0712 345 678.')
             : contacts.some((x) => x.phone === p)
-              ? 'Namba hii tayari imeongezwa.'
+              ? t('Namba hii tayari imeongezwa.', 'This number is already on the list.')
               : null;
         setNameError(badName);
         setPhoneError(badPhone);
@@ -58,7 +59,7 @@ export function ContactsEditor({ contacts, onChange, keepOne }: Props) {
                             {keepOne && contacts.length === 1 ? null : (
                                 <IconButton
                                     icon="close"
-                                    label={`Ondoa ${contact.name}`}
+                                    label={t(`Ondoa ${contact.name}`, `Remove ${contact.name}`)}
                                     onPress={() => onChange(contacts.filter((x) => x.phone !== contact.phone))}
                                 />
                             )}
@@ -69,12 +70,15 @@ export function ContactsEditor({ contacts, onChange, keepOne }: Props) {
 
             {full ? (
                 <Text variant="bodyMedium" color={c.inkSoft}>
-                    Umefikia watu {MAX_CONTACTS}, idadi ya juu. Ondoa mmoja ili kuongeza mwingine.
+                    {t(
+                        `Umefikia watu ${MAX_CONTACTS}, idadi ya juu. Ondoa mmoja ili kuongeza mwingine.`,
+                        `You have ${MAX_CONTACTS} people, the most allowed. Remove one to add another.`
+                    )}
                 </Text>
             ) : (
                 <View style={styles.form}>
                     <Field
-                        label="Jina la mtu"
+                        label={t('Jina la mtu', 'Their name')}
                         value={name}
                         onChangeText={(v) => {
                             setName(v);
@@ -89,21 +93,21 @@ export function ContactsEditor({ contacts, onChange, keepOne }: Props) {
                     />
                     <Field
                         ref={phoneRef}
-                        label="Namba yake ya simu"
+                        label={t('Namba yake ya simu', 'Their phone number')}
                         value={phone}
                         onChangeText={(v) => {
                             setPhone(v);
                             setPhoneError(null);
                         }}
                         error={phoneError}
-                        help="Namba za simu za Tanzania tu."
+                        help={t('Namba za simu za Tanzania tu.', 'Tanzanian phone numbers only.')}
                         keyboardType="phone-pad"
                         autoComplete="off"
                         returnKeyType="done"
                         onSubmitEditing={add}
                         maxLength={16}
                     />
-                    <Button label={contacts.length === 0 ? 'Ongeza mtu' : 'Ongeza mtu mwingine'} variant="tonal" icon="person-add" onPress={add} />
+                    <Button label={contacts.length === 0 ? t('Ongeza mtu', 'Add a person') : t('Ongeza mtu mwingine', 'Add another person')} variant="tonal" icon="person-add" onPress={add} />
                 </View>
             )}
         </View>

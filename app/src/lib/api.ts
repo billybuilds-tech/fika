@@ -58,6 +58,8 @@ export interface Notify {
     name: string;
     contacts: string[];
     link: string;
+    // The language of the texts the server sends her contacts.
+    lang: 'sw' | 'en';
 }
 
 export interface CreateBody {

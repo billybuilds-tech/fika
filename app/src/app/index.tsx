@@ -2,6 +2,7 @@ import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { locationAccess, notificationsAllowed } from '../lib/device';
+import { useLang } from '../lib/i18n';
 import { HAS_SERVER, pendingEnds, sync, trackingMode } from '../lib/session';
 import type { Readiness, TrackingMode } from '../lib/slip';
 import { type Active, loadActive, loadFinished, loadPin, loadProfile, type Profile } from '../lib/storage';
@@ -42,6 +43,7 @@ async function load(): Promise<Loaded> {
 // One screen with two faces: home when nothing is running, the live slip when an SOS or a trip is.
 export default function Index() {
     const { c } = useTheme();
+    useLang();
     const [state, setState] = useState<Loaded | null>(null);
 
     const refresh = useCallback(() => {

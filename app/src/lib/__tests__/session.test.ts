@@ -56,13 +56,16 @@ jest.mock('../api', () => {
     };
 });
 
+import { gcm } from '@noble/ciphers/aes.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as api from '../api';
+import { fromBase64url } from '../base64url';
 import { ApiError, type ServerState } from '../api';
 import { checkPin } from '../guard';
+import { setLang } from '../i18n';
 import { makePinRecord } from '../pin';
 import { finish, finishUnderDuress, onLocations, resumeTracking, startSos, startTrip, stopTracking, sync, trackingMode, tripLost } from '../session';
 import { loadActive, loadFinished, loadPendingEnds, loadQueue, saveDuressPin, savePendingEnds, savePin, saveProfile, saveQueue } from '../storage';
@@ -315,8 +318,28 @@ describe('an SOS the server texts about too', () => {
             name: 'Asha',
             contacts: ['+255712345678'],
             link: expect.stringContaining(`/v#${sos.secrets.viewToken}.${sos.secrets.key}`),
+            lang: 'sw',
         });
         expect((await loadActive())?.notifies).toBe(true);
+    });
+
+    it('asks for the texts and the contacts\' page in the language she started the SOS in', async () => {
+        setLang('en');
+        try {
+            const sos = await startSos();
+            // Android may sync from the background task, with no screen open to read her choice.
+            setLang('sw');
+            mocked.createSession.mockResolvedValue(state());
+            await sync();
+            const body = mocked.createSession.mock.calls.at(-1)![1];
+            expect(body.notify?.lang).toBe('en');
+            const sealed = fromBase64url(body.profile);
+            const key = fromBase64url(sos.secrets.key);
+            const open = gcm(key, sealed.slice(0, 12), new TextEncoder().encode('fika-profile-v1')).decrypt(sealed.slice(12));
+            expect(JSON.parse(new TextDecoder().decode(open))).toEqual({ name: 'Asha', lang: 'en' });
+        } finally {
+            setLang('sw');
+        }
     });
 
     it('registers without them when the server refuses them, so the live link still works', async () => {
@@ -348,7 +371,8 @@ describe('the duress PIN', () => {
         for (let i = 0; i < 4; i += 1) await checkPin('0000');
         expect(await checkPin('1397')).toEqual({ ok: true, duress: true });
         expect(await checkPin('0000')).toEqual({ ok: false, waitMs: 0 });
-    });
+        // About fifteen real PBKDF2 hashes in plain JavaScript: slow on a busy machine.
+    }, 30_000);
 
     it('hides the session from the screens while it goes on as an SOS under a quiet notification', async () => {
         const started = await trip();

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
+import { t } from '../lib/i18n';
 import { clock } from '../lib/messages';
 import type { Line, Mark as MarkKind } from '../lib/slip';
 import { Text } from './Text';
@@ -8,12 +9,13 @@ import { space, useTheme } from './theme';
 // The printed marks: hollow while waiting, filled when done, struck through in red when it
 // failed, and one blue mark that breathes while the location is going out.
 
-const SAY: Record<MarkKind, string> = {
-    pending: 'Inasubiri',
-    done: 'Imekamilika',
-    live: 'Inaendelea sasa',
-    failed: 'Tatizo',
-};
+const say = (mark: MarkKind) =>
+    ({
+        pending: t('Inasubiri', 'Waiting'),
+        done: t('Imekamilika', 'Done'),
+        live: t('Inaendelea sasa', 'Going on now'),
+        failed: t('Tatizo', 'Problem'),
+    })[mark];
 
 function useReduceMotion() {
     const [reduce, setReduce] = useState(false);
@@ -74,7 +76,7 @@ export function SlipLine({ line }: { line: Line }) {
     const { c } = useTheme();
     const failed = line.mark === 'failed';
     const time = line.time === null ? null : clock(line.time);
-    const spoken = [SAY[line.mark], line.text, line.detail, time && `saa ${time}`].filter(Boolean).join('. ');
+    const spoken = [say(line.mark), line.text, line.detail, time && t(`saa ${time}`, `at ${time}`)].filter(Boolean).join('. ');
     return (
         <View
             style={[styles.line, { borderTopColor: c.rule }]}

@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as SMS from 'expo-sms';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { t, useLang } from '../lib/i18n';
 import { type Place, sosMessage } from '../lib/messages';
 import { practice as practiceRun, startPracticeSos } from '../lib/practice';
 import { HAS_SERVER, linkFor, noteSms, quickPlace, startSos } from '../lib/session';
@@ -18,6 +19,7 @@ const SECONDS = 5;
 // Five seconds to take it back, then the SOS starts and the SMS app opens with the message.
 export default function Sos() {
     const { c } = useTheme();
+    useLang();
     const practice = useLocalSearchParams<{ practice?: string }>().practice === '1';
     const [left, setLeft] = useState(SECONDS);
     const [sending, setSending] = useState(false);
@@ -75,7 +77,12 @@ export default function Sos() {
         router.replace('/');
     }
 
-    const who = people === null ? '' : people === 1 ? 'mtu wako 1' : `watu wako ${people}`;
+    const who =
+        people === null
+            ? t('watu wako', 'your contacts')
+            : people === 1
+              ? t('mtu wako 1', 'your 1 contact')
+              : t(`watu wako ${people}`, `your ${people} contacts`);
 
     return (
         <Screen
@@ -83,8 +90,8 @@ export default function Sos() {
             bar={<TopBar title="SOS" titleColor={c.alarm} back={sending ? undefined : true} />}
             footer={
                 <>
-                    <Button label="Tuma sasa" tone="alarm" size={64} busy={sending} onPress={() => setLeft(0)} />
-                    <Button label="Ghairi" variant="outlined" size={64} icon="close" disabled={sending} onPress={() => router.back()} />
+                    <Button label={t('Tuma sasa', 'Send now')} tone="alarm" size={64} busy={sending} onPress={() => setLeft(0)} />
+                    <Button label={t('Ghairi', 'Cancel')} variant="outlined" size={64} icon="close" disabled={sending} onPress={() => router.back()} />
                 </>
             }
         >
@@ -92,25 +99,28 @@ export default function Sos() {
             <View style={styles.center}>
                 {sending ? (
                     <Text variant="headline" color={c.alarm} accessibilityLiveRegion="assertive">
-                        Inafungua SMS…
+                        {t('Inafungua SMS…', 'Opening the text…')}
                     </Text>
                 ) : (
                     <>
-                        <Text variant="titleLarge">SOS itaanza baada ya</Text>
+                        <Text variant="titleLarge">{t('SOS itaanza baada ya', 'SOS starts in')}</Text>
                         <Text
                             variant="display"
                             color={c.alarm}
                             tabular
                             style={styles.count}
                             accessibilityLiveRegion="assertive"
-                            accessibilityLabel={`Sekunde ${Math.max(left, 0)}`}
+                            accessibilityLabel={t(`Sekunde ${Math.max(left, 0)}`, `${Math.max(left, 0)} seconds`)}
                         >
                             {Math.max(left, 0)}
                         </Text>
                     </>
                 )}
                 <Text variant="bodyLarge" color={c.inkSoft} style={styles.what}>
-                    {`SMS ya SOS yenye mahali ulipo itafunguliwa kwa ${who || 'watu wako'}. Bonyeza Tuma kwenye app ya SMS.${HAS_SERVER ? ' Fika nayo itawatumia SMS simu ikipata mtandao.' : ''} Mahali pako pataendelea kutumwa mpaka useme uko salama.`}
+                    {t(
+                        `SMS ya SOS yenye mahali ulipo itafunguliwa kwa ${who}. Bonyeza Tuma kwenye app ya SMS.${HAS_SERVER ? ' Fika nayo itawatumia SMS simu ikipata mtandao.' : ''} Mahali pako pataendelea kutumwa mpaka useme uko salama.`,
+                        `An SOS text with where you are opens for ${who}. Press Send in your messages app.${HAS_SERVER ? ' Fika texts them too once the phone has a connection.' : ''} Your location keeps going out until you say you are safe.`
+                    )}
                 </Text>
             </View>
         </Screen>

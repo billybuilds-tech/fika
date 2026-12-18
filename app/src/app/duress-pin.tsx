@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { checkPin, pinWait, waitWords } from '../lib/guard';
+import { t, useLang } from '../lib/i18n';
 import { makePinRecord, pinMatches, pinProblem } from '../lib/pin';
 import { clearDuressPin, loadPin, saveDuressPin } from '../lib/storage';
 import { Button } from '../ui/Button';
@@ -17,6 +18,7 @@ type Step = 'own' | 'new' | 'again';
 // picks up the phone cannot set one or take it away.
 export default function DuressPin() {
     const { c } = useTheme();
+    useLang();
     const remove = useLocalSearchParams<{ remove?: string }>().remove === '1';
     const [step, setStep] = useState<Step>('own');
     const [value, setValue] = useState('');
@@ -48,12 +50,12 @@ export default function DuressPin() {
                     await clearDuressPin();
                     router.back();
                 } catch {
-                    setError('Imeshindikana kuondoa. Jaribu tena.');
+                    setError(t('Imeshindikana kuondoa. Jaribu tena.', 'Could not remove it. Try again.'));
                 }
             } else if (!result.ok && result.waitMs > 0) {
                 setUntil(Date.now() + result.waitMs);
             } else {
-                setError('PIN si sahihi. Jaribu tena.');
+                setError(t('PIN si sahihi. Jaribu tena.', 'Wrong PIN. Try again.'));
             }
             setBusy(false);
         } else if (step === 'new') {
@@ -70,7 +72,7 @@ export default function DuressPin() {
             setBusy(false);
             if (same) {
                 setValue('');
-                setError('Hii ni PIN yako ya kawaida. PIN ya hatari lazima iwe tofauti.');
+                setError(t('Hii ni PIN yako ya kawaida. PIN ya hatari lazima iwe tofauti.', 'That is your usual PIN. The duress PIN has to be different.'));
                 return;
             }
             setFresh(value);
@@ -80,7 +82,7 @@ export default function DuressPin() {
             if (value !== fresh) {
                 setValue('');
                 setFresh('');
-                setError('PIN hazifanani. Anza tena kwa kuandika PIN ya hatari.');
+                setError(t('PIN hazifanani. Anza tena kwa kuandika PIN ya hatari.', 'The PINs do not match. Start again with the duress PIN.'));
                 setStep('new');
                 return;
             }
@@ -89,25 +91,33 @@ export default function DuressPin() {
                 await saveDuressPin(await makePinRecord(fresh));
                 router.back();
             } catch {
-                setError('Imeshindikana kuhifadhi. Jaribu tena.');
+                setError(t('Imeshindikana kuhifadhi. Jaribu tena.', 'Could not save. Try again.'));
             } finally {
                 setBusy(false);
             }
         }
     }
 
-    const label = step === 'own' ? 'PIN yako ya kawaida' : step === 'new' ? 'PIN ya hatari (tarakimu 4 hadi 6)' : 'Andika PIN ya hatari tena';
+    const label =
+        step === 'own'
+            ? t('PIN yako ya kawaida', 'Your usual PIN')
+            : step === 'new'
+              ? t('PIN ya hatari (tarakimu 4 hadi 6)', 'Duress PIN (4 to 6 digits)')
+              : t('Andika PIN ya hatari tena', 'Type the duress PIN again');
     const help =
         step === 'own'
-            ? 'Kwanza andika PIN unayotumia kuzima SOS au safari.'
-            : 'Chagua PIN utakayoikumbuka hata ukiwa na hofu, tofauti na PIN yako ya kawaida.';
+            ? t('Kwanza andika PIN unayotumia kuzima SOS au safari.', 'First type the PIN you use to turn off an SOS or a trip.')
+            : t(
+                  'Chagua PIN utakayoikumbuka hata ukiwa na hofu, tofauti na PIN yako ya kawaida.',
+                  'Choose a PIN you will remember even when you are scared, different from your usual PIN.'
+              );
 
     return (
         <Screen
-            bar={<TopBar title={remove ? 'Ondoa PIN ya hatari' : 'PIN ya hatari'} back />}
+            bar={<TopBar title={remove ? t('Ondoa PIN ya hatari', 'Remove duress PIN') : t('PIN ya hatari', 'Duress PIN')} back />}
             footer={
                 <Button
-                    label={step === 'again' ? 'Hifadhi PIN ya hatari' : remove ? 'Ondoa' : 'Endelea'}
+                    label={step === 'again' ? t('Hifadhi PIN ya hatari', 'Save duress PIN') : remove ? t('Ondoa', 'Remove') : t('Endelea', 'Continue')}
                     tone={remove ? 'alarm' : 'ink'}
                     size={64}
                     busy={busy}
@@ -120,7 +130,12 @@ export default function DuressPin() {
                 {help}
             </Text>
             <PinField key={step} label={label} value={value} onChangeText={setValue} onSubmit={next} error={error} autoFocus={!waiting} editable={!waiting} />
-            {waiting ? <Notice title="Umekosea PIN mara nyingi" body={`Subiri ${waitWords(until - now)} kabla ya kujaribu tena.`} /> : null}
+            {waiting ? (
+                <Notice
+                    title={t('Umekosea PIN mara nyingi', 'Too many wrong PINs')}
+                    body={t(`Subiri ${waitWords(until - now)} kabla ya kujaribu tena.`, `Wait ${waitWords(until - now)} before trying again.`)}
+                />
+            ) : null}
         </Screen>
     );
 }

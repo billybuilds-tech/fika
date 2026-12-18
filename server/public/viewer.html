@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#FBFBF9" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#141821" media="(prefers-color-scheme: dark)">
     <meta name="color-scheme" content="light dark">
-    <title>Fika: mahali alipo</title>
+    <title data-en="Fika: where they are">Fika: mahali alipo</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/static/leaflet.css">
     <link rel="stylesheet" href="/static/viewer.css">
@@ -20,7 +20,7 @@
         <header class="brand">Fika</header>
 
         <section id="status" class="status" data-state="loading" aria-live="polite">
-            <h1 id="headline">Inafungua link…</h1>
+            <h1 id="headline">Inafungua link… · Opening the link…</h1>
             <p id="detail"></p>
         </section>
 
@@ -30,25 +30,25 @@
 
         <dl id="facts" class="slip" hidden>
             <div class="line" id="place-line" data-mark="live">
-                <dt>Mahali pa mwisho</dt>
+                <dt data-en="Last location">Mahali pa mwisho</dt>
                 <dd id="updated">-</dd>
             </div>
             <div class="line" data-mark="done">
-                <dt>Usahihi</dt>
+                <dt data-en="Accuracy">Usahihi</dt>
                 <dd id="accuracy">-</dd>
             </div>
             <div class="line" data-mark="done">
-                <dt>Betri ya simu yake</dt>
+                <dt data-en="Their phone's battery">Betri ya simu yake</dt>
                 <dd id="battery">-</dd>
             </div>
         </dl>
 
-        <nav id="actions" class="actions" aria-label="Hatua za kuchukua" hidden>
-            <a id="call" class="button button-alarm" href="tel:112">Piga 112 (Polisi)</a>
-            <a id="maps" class="button" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Fungua kwenye Google Maps</a>
+        <nav id="actions" class="actions" aria-label="Hatua za kuchukua" data-en-label="What to do" hidden>
+            <a id="call" class="button button-alarm" href="tel:112" data-en="Call 112 (Police)">Piga 112 (Polisi)</a>
+            <a id="maps" class="button" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" data-en="Open in Google Maps">Fungua kwenye Google Maps</a>
         </nav>
 
-        <p class="note">Usiitume link hii kwa mtu mwingine. Yeyote mwenye link hii anaweza kuona mahali alipo mpaka aseme yuko salama.</p>
+        <p class="note" data-en="Do not send this link to anyone else. Anyone who has it can see where they are until they say they are safe.">Usiitume link hii kwa mtu mwingine. Yeyote mwenye link hii anaweza kuona mahali alipo mpaka aseme yuko salama.</p>
     </main>
 </body>
 </html>
