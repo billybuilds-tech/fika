@@ -110,6 +110,18 @@ body {
     color: var(--on-alarm-tint);
 }
 
+.map-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+button.button-small {
+    min-height: 48px;
+    padding: 8px 16px;
+}
+
 .map {
     height: min(52vh, 420px);
     margin-top: 24px;

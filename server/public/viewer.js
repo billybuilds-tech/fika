@@ -1,3 +1,4 @@
+import { directionsUrl, showPhone, trailKm, validPhone } from './place.js';
 import { cleanName, importKey, openSealed, parseFragment, seal, toBase64url, validName, validPoint } from './seal.js';
 
 const FAST_MS = 5000;
@@ -59,13 +60,18 @@ const BROKEN = {
 const link = parseFragment(location.hash);
 let key = null;
 let name = null;
+// Her own number, when her phone put one in the profile.
+let phone = null;
 let after = 0;
 let timer = null;
 let map = null;
 let trail = null;
 let ring = null;
 let dot = null;
+let start = null;
 let latest = null;
+// Every location this page has opened, oldest first: the trail.
+const path = [];
 let lastData = null;
 // "Nimeona" from the contacts, opened: [{ name, at }]. Each sealed body is opened once.
 let acks = [];
@@ -119,7 +125,16 @@ function drawMap(points) {
         ring = L.circle(here, { radius: 0, color: live, weight: 1, fillOpacity: 0.12 }).addTo(map);
         dot = L.circleMarker(here, { radius: 9, color: '#ffffff', weight: 3, fillColor: live, fillOpacity: 1 }).addTo(map);
     }
+    if (!start) {
+        // A hollow ring where the trail begins, the start mark of Fika's logo.
+        const css = getComputedStyle(document.documentElement);
+        const ink = css.getPropertyValue('--ink').trim() || '#141821';
+        const ground = css.getPropertyValue('--ground').trim() || '#fbfbf9';
+        start = L.circleMarker([path[0].lat, path[0].lng], { radius: 6, color: ink, weight: 3, fillColor: ground, fillOpacity: 1 }).addTo(map);
+        dot.bringToFront();
+    }
     for (const p of points) trail.addLatLng([p.lat, p.lng]);
+    $('map-tools').hidden = path.length < 2;
     ring.setLatLng(here).setRadius(latest.acc ?? 0);
     dot.setLatLng(here);
     if (!map.getBounds().pad(-0.2).contains(here)) map.panTo(here);
@@ -230,6 +245,32 @@ async function sendAck() {
     }
 }
 
+$('show-here').addEventListener('click', () => {
+    if (map && latest) map.setView([latest.lat, latest.lng], Math.max(map.getZoom(), 16));
+});
+$('show-trail').addEventListener('click', () => {
+    if (map && trail) map.fitBounds(trail.getBounds(), { padding: [24, 24], maxZoom: 17 });
+});
+
+// A ringing phone can give away someone who is hiding, so during an SOS the button says so. After
+// the duress PIN it is not offered: whoever made her use it may be holding the phone, and the page
+// asks for 112 instead.
+function renderCall(data) {
+    const offered = phone !== null && !(data.status === 'alert' && data.duress);
+    $('call-them').hidden = !offered;
+    $('call-them-hint').hidden = !offered || data.status !== 'alert';
+    if (!offered) return;
+    $('call-them').href = `tel:${phone}`;
+    $('call-them').textContent = `${name ? t(`Mpigie ${name}`, `Call ${name}`) : t('Mpigie simu', 'Call them')}: ${showPhone(phone)}`;
+    $('call-them-hint').textContent = t('Simu yake italia. Kama huenda amejificha, mtumie SMS badala yake.', 'Their phone will ring. If they may be hiding, text them instead.');
+}
+
+function distance(km) {
+    if (km < 0.1) return t('chini ya km 0.1', 'under 0.1 km');
+    const amount = km < 10 ? km.toFixed(1) : Math.round(km).toString();
+    return t(`km ${amount}`, `${amount} km`);
+}
+
 $('ack-send').addEventListener('click', () => {
     sendAck();
 });
@@ -253,6 +294,7 @@ function render(data) {
             )
         );
         $('map').hidden = true;
+        $('map-tools').hidden = true;
         $('facts').hidden = true;
         $('actions').hidden = true;
         $('stale').hidden = true;
@@ -297,6 +339,7 @@ function render(data) {
     }
 
     $('actions').hidden = false;
+    renderCall(data);
     if (!latest) {
         $('stale').hidden = false;
         $('stale').textContent = t(
@@ -310,7 +353,13 @@ function render(data) {
     $('updated').textContent = `${clock.format(latest.at)}, ${ago(latest.at)}`;
     $('accuracy').textContent = latest.acc === null ? '-' : t(`takriban mita ${Math.round(latest.acc)}`, `about ${Math.round(latest.acc)} metres`);
     $('battery').textContent = latest.bat === null ? '-' : `${Math.round(latest.bat * 100)}%`;
-    $('maps').href = `https://www.google.com/maps/search/?api=1&query=${latest.lat},${latest.lng}`;
+    $('maps').href = directionsUrl(latest);
+    const moved = path.length > 1;
+    $('trail-line').hidden = !moved;
+    $('map-tools').hidden = !moved || !map;
+    if (moved) {
+        $('trail').textContent = t(`${distance(trailKm(path))} tangu saa ${clock.format(path[0].at)}`, `${distance(trailKm(path))} since ${clock.format(path[0].at)}`);
+    }
 
     const quiet = Date.now() - latest.at > STALE_MS;
     $('place-line').dataset.mark = quiet ? 'failed' : 'live';
@@ -351,6 +400,7 @@ async function update() {
         try {
             const profile = await openSealed(key, data.profile, 'profile');
             name = typeof profile?.name === 'string' ? profile.name.slice(0, 40) : '';
+            phone = validPhone(profile?.phone) ? profile.phone : null;
             useLang(profile?.lang);
         } catch {
             showBoth(BROKEN.sw, BROKEN.en);
@@ -369,6 +419,7 @@ async function update() {
         }
     }
     if (fresh.length > 0) latest = fresh[fresh.length - 1];
+    path.push(...fresh);
     acks = await openAcks(data.acks);
     lastData = data;
     render(data);

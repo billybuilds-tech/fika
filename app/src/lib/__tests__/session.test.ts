@@ -69,7 +69,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as api from '../api';
 import { fromBase64url } from '../base64url';
-import { seal } from '../crypto';
+import { keyBytes, openSealed, seal } from '../crypto';
 import { ApiError, type ServerState } from '../api';
 import { checkPin } from '../guard';
 import { setLang } from '../i18n';
@@ -563,5 +563,33 @@ describe('a low battery', () => {
         await onLocations([fix(-6.8)]);
         expect((await loadActive())?.lowBattery).toBe(true);
         expect(mocked.reportLowBattery).not.toHaveBeenCalled();
+    });
+});
+
+describe('her own number', () => {
+    const contacts = [{ name: 'Mama', phone: '+255712345678' }];
+    const sealedProfile = async () => {
+        mocked.createSession.mockResolvedValue(state());
+        const sos = await startSos();
+        await sync();
+        const body = mocked.createSession.mock.calls[0][1];
+        return openSealed(keyBytes(sos.secrets), body.profile, 'profile');
+    };
+
+    it('goes into the sealed profile when she gave it, for the call button on the page', async () => {
+        await saveProfile({ name: 'Asha', contacts, phone: '+255754000111' });
+        expect(await sealedProfile()).toEqual({ name: 'Asha', lang: 'sw', phone: '+255754000111' });
+    });
+
+    it('is left out when she did not', async () => {
+        expect(await sealedProfile()).toEqual({ name: 'Asha', lang: 'sw' });
+    });
+
+    it('never goes to the server in the clear', async () => {
+        await saveProfile({ name: 'Asha', contacts, phone: '+255754000111' });
+        mocked.createSession.mockResolvedValue(state());
+        await startSos();
+        await sync();
+        expect(JSON.stringify(mocked.createSession.mock.calls)).not.toMatch(/754000111/);
     });
 });

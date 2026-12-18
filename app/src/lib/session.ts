@@ -51,8 +51,10 @@ export const linkFor = (active: Active) => (HAS_SERVER ? viewerLink(API_URL, act
 // when it runs out, and the screen has to say so.
 export const tripLost = (active: Active) => active.kind === 'trip' && active.status !== 'alert' && !active.synced;
 
-// The contacts' page shows its words in the language of the session.
-const sealProfile = (secrets: Secrets, name: string, lang: Lang) => seal(keyBytes(secrets), { name, lang }, 'profile');
+// The contacts' page shows its words in the language of the session, and a call button when she
+// gave her number. Sealed with the session key, so only people with the link can read either.
+const sealProfile = (secrets: Secrets, profile: Profile, lang: Lang) =>
+    seal(keyBytes(secrets), { name: profile.name, lang, ...(profile.phone ? { phone: profile.phone } : {}) }, 'profile');
 
 const notifyFor = (profile: Profile, secrets: Secrets, lang: Lang): Notify => ({
     name: profile.name,
@@ -391,7 +393,7 @@ export async function startTrip(profile: Profile, minutes: number): Promise<Acti
         const state = await createSession(token, {
             kind: 'trip',
             viewHash: hashToken(secrets.viewToken),
-            profile: sealProfile(secrets, profile.name, lang),
+            profile: sealProfile(secrets, profile, lang),
             deadline: Date.now() + minutes * MINUTE,
             notify: notifyFor(profile, secrets, lang),
         });
@@ -514,7 +516,7 @@ async function runSync(): Promise<Active | null> {
         if (!profile) return active;
         // Sessions saved before the language was stored take the current one.
         const lang = active.lang ?? currentLang();
-        const body = { kind: 'sos' as const, viewHash: hashToken(active.secrets.viewToken), profile: sealProfile(active.secrets, profile.name, lang) };
+        const body = { kind: 'sos' as const, viewHash: hashToken(active.secrets.viewToken), profile: sealProfile(active.secrets, profile, lang) };
         try {
             let state: ServerState;
             let notifies = true;

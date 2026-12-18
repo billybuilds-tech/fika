@@ -43,7 +43,11 @@ test('every script and stylesheet the viewer loads is served from this server', 
     const html = await (await s.call('/v')).text();
     const assets = [...html.matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(assets.sort(), ['/static/leaflet.css', '/static/leaflet.js', '/static/viewer.css', '/static/viewer.js']);
-    for (const path of [...assets, '/static/seal.js']) {
+    // The modules viewer.js imports are fetched by the browser from the same folder.
+    const script = await (await s.call('/static/viewer.js')).text();
+    const modules = [...script.matchAll(/from '\.\/([\w-]+\.js)'/g)].map((m) => `/static/${m[1]}`);
+    assert.deepEqual(modules.sort(), ['/static/place.js', '/static/seal.js']);
+    for (const path of [...assets, ...modules]) {
         const res = await s.call(path);
         assert.equal(res.status, 200, path);
         assert.ok(res.headers.get('etag'), path);

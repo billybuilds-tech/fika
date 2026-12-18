@@ -42,6 +42,10 @@
         <p id="stale" class="stale" role="status" hidden></p>
 
         <div id="map" class="map" hidden></div>
+        <div id="map-tools" class="map-tools" hidden>
+            <button id="show-here" class="button button-small" type="button" data-en="Where they are now">Alipo sasa</button>
+            <button id="show-trail" class="button button-small" type="button" data-en="Whole trail">Njia yote</button>
+        </div>
 
         <dl id="facts" class="slip" hidden>
             <div class="line" id="place-line" data-mark="live">
@@ -56,11 +60,17 @@
                 <dt data-en="Their phone's battery">Betri ya simu yake</dt>
                 <dd id="battery">-</dd>
             </div>
+            <div class="line" id="trail-line" data-mark="done" hidden>
+                <dt data-en="Trail">Njia</dt>
+                <dd id="trail">-</dd>
+            </div>
         </dl>
 
         <nav id="actions" class="actions" aria-label="Hatua za kuchukua" data-en-label="What to do" hidden>
             <a id="call" class="button button-alarm" href="tel:112" data-en="Call 112 (Police)">Piga 112 (Polisi)</a>
-            <a id="maps" class="button" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" data-en="Open in Google Maps">Fungua kwenye Google Maps</a>
+            <a id="call-them" class="button" href="tel:112" hidden></a>
+            <p id="call-them-hint" class="hint" hidden></p>
+            <a id="maps" class="button" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" data-en="Directions to them (Google Maps)">Nielekeze alipo (Google Maps)</a>
         </nav>
 
         <p class="note" data-en="Do not send this link to anyone else. Anyone who has it can see where they are until they say they are safe.">Usiitume link hii kwa mtu mwingine. Yeyote mwenye link hii anaweza kuona mahali alipo mpaka aseme yuko salama.</p>

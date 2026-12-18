@@ -44,7 +44,7 @@ the two sides on the same format.
 | Data | Form | Deleted |
 |---|---|---|
 | Session: kind, status, deadline, times | Plain | 24 hours after it ends, or after 7 days without a location |
-| Her name and the language of the contacts' page | Encrypted with the session key | With the session |
+| Her name, the language of the contacts' page and her own number if she gave it | Encrypted with the session key | With the session |
 | Locations, at most the newest 5,000 | Encrypted with the session key | As soon as she ends |
 | "Nimeona" from contacts, at most 50, each with the name they typed, if any | Encrypted with the session key | As soon as she ends, when a trip that ran out becomes an SOS, or when the duress PIN is used |
 | Who to text: her name, up to five numbers, the link, the language of the texts | Encrypted with `VAULT_KEY` | When she ends |
@@ -139,10 +139,11 @@ notification, which anyone holding the phone could read.
    whose contacts the server refused; the phone then registers it without them.
 2. Text messages are not encrypted. The mobile networks, Africa's Talking (for the messages the server
    sends) and anyone who reads a contact's messages can see the link and use it while she shares.
-3. Anyone with the link can see where she is until she ends. A contact can forward it; the page asks
-   them not to.
+3. Anyone with the link can see where she is until she ends, and her own number if she added it. A
+   contact can forward the link; the page asks them not to.
 4. Map tiles come from OpenStreetMap's servers, which see each contact's IP address and the part of
-   the map being looked at.
+   the map being looked at. When a contact presses the directions button, Google Maps gets her last
+   location.
 5. The wait after wrong PINs is measured with the phone's clock. Someone holding the phone can move the
    clock forward to skip it, which turns a wait of up to 15 minutes per guess into a trip to the
    settings. A real fix needs a clock the user cannot change, which Expo does not provide.

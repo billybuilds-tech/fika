@@ -7,6 +7,7 @@ import { EMERGENCY } from '../lib/config';
 import { askForLocation, askForNotifications, dial, type LocationAccess, locationAccess, notificationsAllowed, openPhoneSettings } from '../lib/device';
 import { t, useLang } from '../lib/i18n';
 import { cleanName, validName } from '../lib/names';
+import { ownPhone, ownPhoneError, ownPhoneHelp, showPhone } from '../lib/phone';
 import { HAS_SERVER, pendingEnds, sync } from '../lib/session';
 import type { Line } from '../lib/slip';
 import { type Contact, loadActive, loadDuressPin, loadProfile, type Profile, saveProfile } from '../lib/storage';
@@ -36,6 +37,8 @@ export default function Settings() {
     const [profile, setProfile] = useState<Profile | null>(null);
     const [name, setName] = useState('');
     const [nameNote, setNameNote] = useState<{ error: boolean; text: string } | null>(null);
+    const [phone, setPhone] = useState('');
+    const [phoneError, setPhoneError] = useState<string | null>(null);
     const [running, setRunning] = useState(false);
     const [hasDuress, setHasDuress] = useState(false);
     // Sessions ended offline that the server has not heard about yet.
@@ -47,7 +50,10 @@ export default function Settings() {
         useCallback(() => {
             loadProfile().then((p) => {
                 setProfile(p);
-                if (p) setName(p.name);
+                if (p) {
+                    setName(p.name);
+                    setPhone(p.phone ? showPhone(p.phone) : '');
+                }
             }, () => {});
             // A session hidden by the duress PIN does not count as running here.
             loadActive().then((a) => setRunning(!!a && !a.hidden), () => {});
@@ -62,18 +68,33 @@ export default function Settings() {
         }, [])
     );
 
-    async function saveName() {
+    async function saveAboutYou() {
         if (!profile) return;
         if (!validName(name)) {
             setNameNote({ error: true, text: t('Andika jina kwa herufi tu, bila namba wala alama.', 'Use letters only, with no numbers or symbols.') });
             return;
         }
-        const next = { ...profile, name: cleanName(name) };
+        const own = ownPhone(phone);
+        if (own === null) {
+            setPhoneError(ownPhoneError());
+            return;
+        }
+        const { phone: _old, ...rest } = profile;
+        const next: Profile = { ...rest, name: cleanName(name), ...(own ? { phone: own } : {}) };
         await saveProfile(next);
         setProfile(next);
         setName(next.name);
-        setNameNote({ error: false, text: t('Jina limehifadhiwa.', 'Name saved.') });
+        setPhone(own ? showPhone(own) : '');
+        setNameNote({
+            error: false,
+            text: running
+                ? t('Imehifadhiwa. Itatumika kuanzia SOS au safari inayofuata.', 'Saved. It is used from your next SOS or trip.')
+                : t('Imehifadhiwa.', 'Saved.'),
+        });
     }
+
+    const own = ownPhone(phone);
+    const unchanged = profile !== null && cleanName(name) === profile.name && (own ?? phone) === (profile.phone ?? '');
 
     async function saveContacts(contacts: Contact[]) {
         if (!profile) return;
@@ -128,7 +149,7 @@ export default function Settings() {
 
             {profile ? (
                 <>
-                    <Section title={t('Jina lako', 'Your name')}>
+                    <Section title={t('Jina na namba yako', 'Your name and number')}>
                         <Field
                             label={t('Jina linaloonekana kwenye SMS', 'The name shown in the texts')}
                             value={name}
@@ -141,9 +162,25 @@ export default function Settings() {
                             autoCapitalize="words"
                             maxLength={40}
                             returnKeyType="done"
-                            onSubmitEditing={saveName}
+                            onSubmitEditing={saveAboutYou}
                         />
-                        <Button label={t('Hifadhi jina', 'Save name')} variant="tonal" disabled={cleanName(name) === profile.name} onPress={saveName} />
+                        <Field
+                            label={t('Namba yako ya simu', 'Your phone number')}
+                            value={phone}
+                            onChangeText={(v) => {
+                                setPhone(v);
+                                setPhoneError(null);
+                                setNameNote(null);
+                            }}
+                            error={phoneError}
+                            help={ownPhoneHelp()}
+                            keyboardType="phone-pad"
+                            autoComplete="tel"
+                            maxLength={20}
+                            returnKeyType="done"
+                            onSubmitEditing={saveAboutYou}
+                        />
+                        <Button label={t('Hifadhi', 'Save')} variant="tonal" disabled={unchanged} onPress={saveAboutYou} />
                     </Section>
 
                     <Section title={t('Watu wa dharura', 'Emergency contacts')}>
@@ -237,8 +274,8 @@ export default function Settings() {
                 {HAS_SERVER ? (
                     <Text variant="bodyMedium" color={c.inkSoft}>
                         {t(
-                            'SOS au safari ikiendelea, huduma inashika jina lako, namba za watu wako na link, vikiwa vimefungwa, ili iweze kuwatumia SMS yenyewe. Vinafutwa ukimaliza.',
-                            'While an SOS or trip is running, the service holds your name, your contacts\' numbers and the link, locked, so it can text them itself. They are deleted when you finish.'
+                            'SOS au safari ikiendelea, huduma inashika jina lako, namba za watu wako na link, vikiwa vimefungwa, ili iweze kuwatumia SMS yenyewe. Vinafutwa ukimaliza. Namba yako, kama umeiweka, iko ndani ya link, ili wenye link waweze kukupigia.',
+                            'While an SOS or trip is running, the service holds your name, your contacts\' numbers and the link, locked, so it can text them itself. They are deleted when you finish. Your own number, if you added it, is inside the link, so people who have the link can call you.'
                         )}
                     </Text>
                 ) : null}

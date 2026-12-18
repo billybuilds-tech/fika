@@ -17,6 +17,7 @@ const FILES = {
     '/static/viewer.css': [join(pub, 'viewer.css'), 'text/css; charset=utf-8'],
     '/static/viewer.js': [join(pub, 'viewer.js'), 'text/javascript; charset=utf-8'],
     '/static/seal.js': [join(pub, 'seal.js'), 'text/javascript; charset=utf-8'],
+    '/static/place.js': [join(pub, 'place.js'), 'text/javascript; charset=utf-8'],
     '/static/leaflet.css': [join(leaflet, 'leaflet.css'), 'text/css; charset=utf-8'],
     '/static/leaflet.js': [join(leaflet, 'leaflet.js'), 'text/javascript; charset=utf-8'],
 };

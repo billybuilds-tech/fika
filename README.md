@@ -11,7 +11,7 @@ which people already text each other at the end of a journey.
 The app and its server are written and tested on a computer. The app has not run on a phone yet, and
 nothing is released or deployed; [Status](#status) has the details.
 
-<img src="docs/viewer-sos.jpg" width="300" alt="The page a contact opens during an SOS: a red heading saying Asha Mussa needs help, a map of her walk to the Ubungo junction in Dar es Salaam, the time of her last location, its accuracy, her battery level, and buttons to call 112 and to open Google Maps">
+<img src="docs/viewer-sos.jpg" width="300" alt="The page a contact opens during an SOS: a red heading saying Asha Mussa needs help, a button to say they have seen it, a map of her walk up Nelson Mandela Road to the Ubungo junction in Dar es Salaam, the time of her last location, its accuracy, her battery level, the length of the walk, and buttons to call 112, to call her and to get directions to her">
 
 *The page her contacts open from the text message during an SOS. The name and the walk along Nelson
 Mandela Road are test data.*
@@ -31,7 +31,11 @@ She does not have to open Fika first. On Android, pressing and holding the app's
 which opens the same countdown.
 
 From then on the phone sends its location about every 10 seconds, encrypted, and the contacts' page
-shows it on the map with the time, the accuracy and her battery level.
+shows it on the map with the time, the accuracy and her battery level. The map also draws her route
+from the newest 500 locations, with its length, and a button gives directions to her in Google Maps.
+If she added her own number in the app, there is a button to call her. During an SOS it warns that a
+ringing phone can give away someone who is hiding, and after the duress PIN the page does not offer
+the call.
 
 ### Trip
 

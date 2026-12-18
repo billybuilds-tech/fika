@@ -16,6 +16,8 @@ export interface Contact {
 export interface Profile {
     name: string;
     contacts: Contact[];
+    // Her own number, if she gave it (+255...). The contacts' page offers a button to call her.
+    phone?: string;
 }
 
 export type Status = 'watching' | 'overdue' | 'alert' | 'ended';

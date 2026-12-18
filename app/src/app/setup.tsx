@@ -5,6 +5,7 @@ import { BRAND } from '../lib/brand';
 import { askForLocation, askForNotifications, type LocationAccess, locationAccess, notificationsAllowed } from '../lib/device';
 import { t, useLang } from '../lib/i18n';
 import { cleanName, validName } from '../lib/names';
+import { ownPhone, ownPhoneError, ownPhoneHelp, showPhone } from '../lib/phone';
 import { makePinRecord, pinProblem } from '../lib/pin';
 import type { Line } from '../lib/slip';
 import { type Contact, loadPin, loadProfile, saveFailures, savePin, saveProfile } from '../lib/storage';
@@ -28,6 +29,8 @@ export default function Setup() {
     const [step, setStep] = useState(0);
     const [name, setName] = useState('');
     const [nameError, setNameError] = useState<string | null>(null);
+    const [phone, setPhone] = useState('');
+    const [phoneError, setPhoneError] = useState<string | null>(null);
     const [contacts, setContacts] = useState<Contact[]>([]);
     const [pin, setPin] = useState('');
     const [pin2, setPin2] = useState('');
@@ -52,6 +55,7 @@ export default function Setup() {
                 loadProfile().then((p) => {
                     if (!p) return;
                     setName(p.name);
+                    setPhone(p.phone ? showPhone(p.phone) : '');
                     setContacts(p.contacts);
                 }, () => {});
             },
@@ -84,7 +88,13 @@ export default function Setup() {
             );
             return;
         }
+        const own = ownPhone(phone);
+        if (own === null) {
+            setPhoneError(ownPhoneError());
+            return;
+        }
         setName(cleanName(name));
+        setPhone(own ? showPhone(own) : '');
         setStep(1);
     }
 
@@ -105,7 +115,8 @@ export default function Setup() {
                 router.replace('/');
                 return;
             }
-            await saveProfile({ name: cleanName(name), contacts });
+            const own = ownPhone(phone);
+            await saveProfile({ name: cleanName(name), contacts, ...(own ? { phone: own } : {}) });
             await savePin(await makePinRecord(pin));
             await saveFailures({ count: 0, last: 0 });
             setPin('');
@@ -173,6 +184,21 @@ export default function Setup() {
                     autoCapitalize="words"
                     autoComplete="name"
                     maxLength={40}
+                    returnKeyType="next"
+                    onSubmitEditing={nextFromName}
+                />
+                <Field
+                    label={t('Namba yako ya simu', 'Your phone number')}
+                    help={ownPhoneHelp()}
+                    value={phone}
+                    onChangeText={(v) => {
+                        setPhone(v);
+                        setPhoneError(null);
+                    }}
+                    error={phoneError}
+                    keyboardType="phone-pad"
+                    autoComplete="tel"
+                    maxLength={20}
                     returnKeyType="next"
                     onSubmitEditing={nextFromName}
                 />

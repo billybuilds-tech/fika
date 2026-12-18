@@ -1,7 +1,7 @@
 import { setLang } from '../i18n';
 import { sosMessage, safeMessage, tripMessage } from '../messages';
 import { cleanName, validName } from '../names';
-import { normalizePhone, showPhone } from '../phone';
+import { normalizePhone, ownPhone, showPhone } from '../phone';
 import { lockoutMs, makePinRecord, pinMatches, pinProblem } from '../pin';
 
 jest.mock('expo-crypto', () => ({
@@ -26,6 +26,13 @@ describe('phone numbers', () => {
 
     it('shows a number the way people write it', () => {
         expect(showPhone('+255712345678')).toBe('0712 345 678');
+    });
+
+    it('takes her own number as optional', () => {
+        expect(ownPhone('')).toBe('');
+        expect(ownPhone('   ')).toBe('');
+        expect(ownPhone('0754 000 111')).toBe('+255754000111');
+        expect(ownPhone('0222 123 456')).toBeNull();
     });
 });
 
