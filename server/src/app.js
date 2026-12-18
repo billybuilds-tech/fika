@@ -371,7 +371,11 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
     server.headersTimeout = 10_000;
     server.requestTimeout = 20_000;
 
-    async function deliver(row, time) {
+    async function deliver(due, time) {
+        // The due messages were listed before the first send, and one send can take seconds.
+        // A session ended in the meantime has had its messages taken out, so each is read again.
+        const row = db.outboxById(due.id);
+        if (!row) return;
         let message;
         try {
             message = vault.open(row.payload);

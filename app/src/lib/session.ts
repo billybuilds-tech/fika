@@ -85,9 +85,12 @@ export async function startTracking(kind: 'sos' | 'trip'): Promise<TrackingMode>
         return 'background';
     } catch {
         try {
-            watcher = await Location.watchPositionAsync(TRACKING[kind], (location) => {
+            const next = await Location.watchPositionAsync(TRACKING[kind], (location) => {
                 onLocations([location]).catch(() => {});
             });
+            // Two starts at once must not leave a watcher behind that nothing can stop.
+            watcher?.remove();
+            watcher = next;
             return 'foreground';
         } catch {
             return 'none';
@@ -114,6 +117,32 @@ export async function trackingMode(): Promise<TrackingMode> {
         // Treated as not running.
     }
     return watcher ? 'foreground' : 'none';
+}
+
+// The foreground watcher lives only as long as the app's process. When Android kills the app
+// and she opens it again, a running session has to start sharing again. The background service
+// normally survives on its own, but if the system stopped it, it is started again here too.
+let resuming: Promise<TrackingMode> | null = null;
+
+export function resumeTracking(): Promise<TrackingMode> {
+    resuming ??= resume().finally(() => {
+        resuming = null;
+    });
+    return resuming;
+}
+
+async function resume(): Promise<TrackingMode> {
+    const active = await loadActive();
+    if (!active || !HAS_SERVER) return 'none';
+    const mode = await trackingMode();
+    if (mode !== 'none') return mode;
+    const started = await startTracking(active.status === 'alert' ? 'sos' : 'trip');
+    // She may have ended the session while tracking was starting.
+    if ((await loadActive())?.secrets.writeToken !== active.secrets.writeToken) {
+        await stopTracking();
+        return 'none';
+    }
+    return started;
 }
 
 function timeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -244,25 +273,43 @@ export async function startSos(): Promise<Active> {
     return active;
 }
 
+// Write tokens of trips being started right now, which flushEnds() must leave alone.
+const starting = new Set<string>();
+
 // A trip needs the server from the start, because the server is what texts the contacts if
 // the phone is lost or switched off. If it cannot be reached, the trip does not start.
 export async function startTrip(profile: Profile, minutes: number): Promise<Active> {
     if (await loadActive()) throw new Error('A session is already running');
     const secrets = newSecrets();
-    const state = await createSession(secrets.writeToken, {
-        kind: 'trip',
-        viewHash: hashToken(secrets.viewToken),
-        profile: sealProfile(secrets, profile.name),
-        deadline: Date.now() + minutes * MINUTE,
-        trip: { name: profile.name, contacts: profile.contacts.map((c) => c.phone), link: viewerLink(API_URL, secrets) },
-    });
-    const active: Active = {
-        ...fresh('trip', secrets),
-        ...fromServer(state),
-        synced: true,
-        reminders: await scheduleReminders(state.deadline ?? Date.now()),
-    };
-    await saveActive(active);
+    const token = secrets.writeToken;
+    let reminders: string[] = [];
+    let active: Active | null = null;
+    starting.add(token);
+    try {
+        // Until the trip is saved on this phone, it is also on the list of sessions to end. If
+        // the server's answer is lost on the way back, the server holds a trip this phone knows
+        // nothing about, and it would text her contacts when the time ran out. Listed here, it
+        // is ended on the next sync instead.
+        await savePendingEnds([...(await loadPendingEnds()), token]);
+        const state = await createSession(token, {
+            kind: 'trip',
+            viewHash: hashToken(secrets.viewToken),
+            profile: sealProfile(secrets, profile.name),
+            deadline: Date.now() + minutes * MINUTE,
+            trip: { name: profile.name, contacts: profile.contacts.map((c) => c.phone), link: viewerLink(API_URL, secrets) },
+        });
+        reminders = await scheduleReminders(state.deadline ?? Date.now());
+        active = { ...fresh('trip', secrets), ...fromServer(state), synced: true, reminders };
+        await saveActive(active);
+    } finally {
+        starting.delete(token);
+        if (!active) {
+            await cancelReminders(reminders);
+            sync().catch(() => {});
+        }
+    }
+    // If this fails, the token stays listed, but flushEnds() never ends the running session.
+    await savePendingEnds((await loadPendingEnds()).filter((t) => t !== token)).catch(() => {});
     await startTracking('trip');
     return active;
 }
@@ -313,7 +360,11 @@ export async function finish(): Promise<boolean> {
 }
 
 async function flushEnds() {
+    // A token can be on the list while its session still runs: a trip that is starting, or one
+    // whose start or end was cut short between two writes. Those are never ended from here.
+    const running = (await loadActive())?.secrets.writeToken;
     for (const token of await loadPendingEnds()) {
+        if (token === running || starting.has(token)) continue;
         try {
             await endSession(token);
         } catch (error) {

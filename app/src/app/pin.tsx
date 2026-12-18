@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { explain, type Problem } from '../lib/errors';
 import { checkPin, pinWait, waitWords } from '../lib/guard';
 import { clock, safeMessage } from '../lib/messages';
-import { extendTrip, finish, stopTracking } from '../lib/session';
+import { extendTrip, finish, pendingEnds, stopTracking, sync } from '../lib/session';
 import { type Active, forgetEverything, loadActive, loadProfile, type Profile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
@@ -89,6 +89,17 @@ export default function Pin() {
             } else {
                 if (await loadActive()) {
                     setProblem({ title: 'Maliza SOS au safari kwanza', body: 'Data haiwezi kufutwa wakati mahali pako panatumwa.' });
+                    setPhase('failed');
+                    return;
+                }
+                // A session ended offline is still waiting to be ended on the server. Wiping now
+                // would lose its token, and the server would text her contacts for nothing.
+                if ((await pendingEnds()) > 0) await sync().catch(() => null);
+                if ((await pendingEnds()) > 0) {
+                    setProblem({
+                        title: 'Subiri mtandao urudi',
+                        body: 'Bado tunaiambia huduma kwamba uko salama. Ukifuta data sasa, watu wako wanaweza kutumiwa SMS bila sababu.',
+                    });
                     setPhase('failed');
                     return;
                 }

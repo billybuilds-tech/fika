@@ -148,6 +148,30 @@ describe('when the deadline passes', () => {
         await s.tick();
         assert.equal(s.sent.length, 0);
     });
+
+    test('drops a message whose trip ended while an earlier message was still going out', async () => {
+        await startTrip();
+        const { phone: second } = await startTrip();
+        s.sent.length = 0;
+        const send = s.sms.send;
+        let release;
+        const gate = new Promise((resolve) => {
+            release = resolve;
+        });
+        s.sms.send = async (to, message) => {
+            s.sms.send = send;
+            await gate;
+            return send(to, message);
+        };
+        s.clock.now += 31 * MINUTE;
+        const ticking = s.tick();
+        // The first overdue message is on its way when the second person ends her trip.
+        await s.call('/api/session', { method: 'DELETE', token: second.writeToken });
+        release();
+        await ticking;
+        await s.tick();
+        assert.equal(s.sent.length, 1);
+    });
 });
 
 describe('changing a trip', () => {

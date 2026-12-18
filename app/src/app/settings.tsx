@@ -6,7 +6,7 @@ import { BRAND } from '../lib/brand';
 import { EMERGENCY } from '../lib/config';
 import { askForLocation, askForNotifications, dial, type LocationAccess, locationAccess, notificationsAllowed, openPhoneSettings } from '../lib/device';
 import { cleanName, validName } from '../lib/names';
-import { HAS_SERVER } from '../lib/session';
+import { HAS_SERVER, pendingEnds, sync } from '../lib/session';
 import type { Line } from '../lib/slip';
 import { type Contact, loadActive, loadProfile, type Profile, saveProfile } from '../lib/storage';
 import { Button } from '../ui/Button';
@@ -34,6 +34,8 @@ export default function Settings() {
     const [name, setName] = useState('');
     const [nameNote, setNameNote] = useState<{ error: boolean; text: string } | null>(null);
     const [running, setRunning] = useState(false);
+    // Sessions ended offline that the server has not heard about yet.
+    const [ends, setEnds] = useState(0);
     const [location, setLocation] = useState<LocationAccess>('denied');
     const [notifications, setNotifications] = useState(false);
 
@@ -44,6 +46,11 @@ export default function Settings() {
                 if (p) setName(p.name);
             }, () => {});
             loadActive().then((a) => setRunning(!!a), () => {});
+            pendingEnds().then(setEnds, () => {});
+            sync().then(
+                () => pendingEnds().then(setEnds),
+                () => {}
+            );
             locationAccess().then(setLocation, () => {});
             notificationsAllowed().then(setNotifications, () => {});
         }, [])
@@ -158,9 +165,20 @@ export default function Settings() {
 
             <Section title="Futa data yote">
                 <Text variant="bodyMedium" color={c.inkSoft}>
-                    {running ? 'Maliza SOS au safari inayoendelea kwanza.' : `Inafuta kila kitu ${BRAND} imehifadhi kwenye simu hii. Utaombwa PIN.`}
+                    {running
+                        ? 'Maliza SOS au safari inayoendelea kwanza.'
+                        : ends > 0
+                          ? 'Bado tunaiambia huduma kwamba uko salama. Subiri mtandao urudi kabla ya kufuta, ili watu wako wasitumiwe SMS bila sababu.'
+                          : `Inafuta kila kitu ${BRAND} imehifadhi kwenye simu hii. Utaombwa PIN.`}
                 </Text>
-                <Button label="Futa data yote" variant="outlined" tone="alarm" icon="delete-forever" disabled={running} onPress={() => router.push('/pin?action=wipe')} />
+                <Button
+                    label="Futa data yote"
+                    variant="outlined"
+                    tone="alarm"
+                    icon="delete-forever"
+                    disabled={running || ends > 0}
+                    onPress={() => router.push('/pin?action=wipe')}
+                />
             </Section>
 
             <Text variant="bodyMedium" color={c.inkSoft} tabular>

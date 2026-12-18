@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { prepareNotifications, sync } from '../lib/session';
+import { prepareNotifications, resumeTracking, sync } from '../lib/session';
 import { useTheme } from '../ui/theme';
 
 // Trip reminders show even while the app is open.
@@ -21,10 +21,15 @@ export default function Root() {
 
     useEffect(() => {
         prepareNotifications().catch(() => {});
-        // Tells the server about anything that ended or started while it could not be reached.
-        sync().catch(() => {});
+        // Tells the server about anything that ended or started while it could not be reached,
+        // and starts sharing again if Android killed the app while a session was running.
+        const wake = () => {
+            sync().catch(() => {});
+            resumeTracking().catch(() => {});
+        };
+        wake();
         const sub = AppState.addEventListener('change', (state) => {
-            if (state === 'active') sync().catch(() => {});
+            if (state === 'active') wake();
         });
         return () => sub.remove();
     }, []);

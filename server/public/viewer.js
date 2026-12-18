@@ -114,7 +114,8 @@ function render(data) {
     }
 }
 
-async function poll() {
+// Asks for what is new and shows it. Returns when to ask again, or null to stop asking.
+async function update() {
     let response;
     try {
         response = await fetch(`/api/view?after=${after}`, {
@@ -123,20 +124,23 @@ async function poll() {
         });
     } catch {
         if (lastData) render(lastData);
-        return schedule(SLOW_MS);
+        return SLOW_MS;
     }
     if (response.status === 404) {
-        return show('missing', 'Link hii haifanyi kazi tena', 'Huenda imeisha muda wake, au haikunakiliwa yote.');
+        show('missing', 'Link hii haifanyi kazi tena', 'Huenda imeisha muda wake, au haikunakiliwa yote.');
+        return null;
     }
-    if (!response.ok) return schedule(SLOW_MS);
+    if (!response.ok) return SLOW_MS;
 
     const data = await response.json();
+    if (!Array.isArray(data?.points)) throw new Error('Not an answer from this server');
     if (name === null) {
         try {
             const profile = await openSealed(key, data.profile, 'profile');
             name = typeof profile?.name === 'string' ? profile.name.slice(0, 40) : '';
         } catch {
-            return show('missing', 'Link hii haifunguki', 'Sehemu ya link iliyo baada ya alama # haijakamilika au imebadilika.');
+            show('missing', 'Link hii haifunguki', 'Sehemu ya link iliyo baada ya alama # haijakamilika au imebadilika.');
+            return null;
         }
     }
 
@@ -153,10 +157,27 @@ async function poll() {
     if (fresh.length > 0) latest = fresh[fresh.length - 1];
     lastData = data;
     render(data);
-    if (data.status !== 'ended') {
-        drawMap(fresh);
-        schedule(document.hidden ? SLOW_MS : FAST_MS);
+    if (data.status === 'ended') return null;
+    drawMap(fresh);
+    return document.hidden ? SLOW_MS : FAST_MS;
+}
+
+// Whatever goes wrong in one round (a proxy's page instead of the answer, a cut-off body), the
+// next round is still booked, so the page never freezes on an old location without saying so.
+async function poll() {
+    let next = SLOW_MS;
+    try {
+        next = await update();
+    } catch {
+        if (lastData) {
+            try {
+                render(lastData);
+            } catch {
+                // Shown as it was.
+            }
+        }
     }
+    if (next !== null) schedule(next);
 }
 
 // A different link pasted into the same tab starts again from scratch.
@@ -171,8 +192,11 @@ if (!link) {
 } else if (!window.crypto?.subtle) {
     show('missing', 'Browser hii haiwezi kufungua link hii', 'Jaribu kuifungua kwa Chrome au Firefox iliyo mpya.');
 } else {
-    importKey(link.key).then((imported) => {
-        key = imported;
-        poll();
-    });
+    importKey(link.key).then(
+        (imported) => {
+            key = imported;
+            poll();
+        },
+        () => show('missing', 'Link hii haifunguki', 'Sehemu ya link iliyo baada ya alama # haijakamilika au imebadilika.')
+    );
 }

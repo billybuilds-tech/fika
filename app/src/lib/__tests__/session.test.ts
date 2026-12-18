@@ -56,12 +56,12 @@ jest.mock('../api', () => {
 });
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type * as Location from 'expo-location';
+import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import * as api from '../api';
 import { ApiError, type ServerState } from '../api';
-import { finish, onLocations, startSos, startTrip, sync, tripLost } from '../session';
-import { loadActive, loadPendingEnds, loadQueue, saveProfile, saveQueue } from '../storage';
+import { finish, onLocations, resumeTracking, startSos, startTrip, stopTracking, sync, trackingMode, tripLost } from '../session';
+import { loadActive, loadPendingEnds, loadQueue, savePendingEnds, saveProfile, saveQueue } from '../storage';
 
 const mocked = api as jest.Mocked<typeof api>;
 const offline = () => Promise.reject(new ApiError(0, 'offline'));
@@ -203,6 +203,85 @@ describe('an SOS raised during a trip', () => {
         await sync();
         expect(mocked.raiseAlert).toHaveBeenCalledTimes(3);
         expect((await loadActive())?.status).toBe('alert');
+    });
+});
+
+describe('starting a trip', () => {
+    const asha = { name: 'Asha', contacts: [{ name: 'Mama', phone: '+255712345678' }] };
+    const watching = () => state({ kind: 'trip', status: 'watching', deadline: Date.now() + 30 * 60_000 });
+
+    it('ends a trip the server started when its answer was lost on the way back', async () => {
+        // The server took the trip, but the phone timed out before the answer came.
+        mocked.createSession.mockImplementationOnce(offline);
+        await expect(startTrip(asha, 30)).rejects.toBeInstanceOf(ApiError);
+        const token = mocked.createSession.mock.calls[0][0];
+        expect(await loadActive()).toBeNull();
+        expect(await loadPendingEnds()).toEqual([token]);
+
+        mocked.endSession.mockResolvedValueOnce(state({ kind: 'trip', status: 'ended' }));
+        await sync();
+        expect(mocked.endSession).toHaveBeenLastCalledWith(token);
+        expect(await loadPendingEnds()).toEqual([]);
+    });
+
+    it('is not ended by a sync that runs while the server is answering', async () => {
+        mocked.endSession.mockResolvedValue(state({ status: 'ended' }));
+        mocked.createSession.mockImplementationOnce(async () => {
+            await sync();
+            return watching();
+        });
+        const trip = await startTrip(asha, 30);
+        expect(mocked.endSession).not.toHaveBeenCalled();
+        expect(await loadActive()).toMatchObject({ kind: 'trip', status: 'watching' });
+        expect(await loadPendingEnds()).not.toContain(trip.secrets.writeToken);
+    });
+
+    it('never ends the running trip, even when its token was left on the list', async () => {
+        mocked.createSession.mockResolvedValueOnce(watching());
+        mocked.readState.mockResolvedValue(watching());
+        mocked.endSession.mockResolvedValue(state({ status: 'ended' }));
+        const trip = await startTrip(asha, 30);
+        await savePendingEnds([trip.secrets.writeToken]);
+        await sync();
+        expect(mocked.endSession).not.toHaveBeenCalled();
+        expect(await loadActive()).not.toBeNull();
+    });
+});
+
+describe('after Android killed the app', () => {
+    const background = Location.startLocationUpdatesAsync as jest.Mock;
+    const foreground = Location.watchPositionAsync as jest.Mock;
+
+    afterEach(() => stopTracking());
+
+    it('starts sharing again for a running SOS', async () => {
+        await startSos();
+        background.mockClear();
+        expect(await resumeTracking()).toBe('background');
+        expect(background).toHaveBeenCalledWith('fika-location', expect.objectContaining({ accuracy: Location.Accuracy.High }));
+    });
+
+    it('starts the watcher again when there is no background permission, and only once', async () => {
+        background.mockRejectedValue(new Error('no background permission'));
+        try {
+            await startSos();
+            await stopTracking(); // what a killed process leaves behind
+            foreground.mockClear();
+            expect(await trackingMode()).toBe('none');
+
+            await Promise.all([resumeTracking(), resumeTracking()]);
+            expect(await trackingMode()).toBe('foreground');
+            await resumeTracking();
+            expect(foreground).toHaveBeenCalledTimes(1);
+        } finally {
+            background.mockImplementation(async () => {});
+        }
+    });
+
+    it('does nothing when no session runs', async () => {
+        expect(await resumeTracking()).toBe('none');
+        expect(background).not.toHaveBeenCalled();
+        expect(foreground).not.toHaveBeenCalled();
     });
 });
 
