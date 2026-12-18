@@ -1,0 +1,123 @@
+# Security
+
+Fika handles where a person is when she may be in danger, so a mistake here can hurt someone.
+
+## Reporting a problem
+
+Please report security problems privately through GitHub (the repository's Security tab, then
+*Report a vulnerability*) and not in a public issue.
+
+## Who can see her location
+
+People who have the link can see it while she shares. During an SOS the server cannot, and neither can
+someone who copies its database. During a trip the server holds the link so it can text it to her
+contacts, which gives whoever runs the server a way in; see [Known limits](#known-limits).
+
+## Keys and tokens
+
+When she starts an SOS or a trip, the phone makes the session's secrets. The server never makes them.
+
+- The write token, 256 random bits, goes with every request from the phone and proves the session
+  is hers.
+- The key, 256 random bits, encrypts her name and her locations.
+- The view token is the first 128 bits of SHA-256(`fika-view-v1` || write token).
+
+The link her contacts get is `https://<server>/v#<view token>.<key>`. Browsers do not send the part
+after `#` to the server; the contacts' page reads it in the browser and sends only the view token.
+Both tokens travel in the `Authorization` header and never in a URL, so proxy access logs do not
+record them.
+
+The server stores SHA-256 hashes of the two tokens. Before it registers a session, it checks that the
+view token was made from the write token. Someone who has only the link cannot work back to the write
+token, so they cannot register the session before her phone does and take it over.
+
+Each encrypted value is a fresh 96-bit random nonce, the AES-256-GCM ciphertext and its tag. The
+associated data is `fika-profile-v1` for her name and `fika-point-v1` for a location, so a location
+cannot be passed off as a name or the other way round. The phone uses
+[@noble/ciphers](https://github.com/paulmillr/noble-ciphers) and the contacts' page uses Web Crypto.
+Both test suites open the sample in [`test-vectors/sealed.json`](test-vectors/sealed.json), which keeps
+the two sides on the same format.
+
+## What the server keeps
+
+| Data | Form | Deleted |
+|---|---|---|
+| Session: kind, status, deadline, times | Plain | 24 hours after it ends, or after 7 days without a location |
+| Her name | Encrypted with the session key | With the session |
+| Locations, at most the newest 5,000 | Encrypted with the session key | As soon as she ends |
+| Trip: her name, up to five numbers, the link | Encrypted with `VAULT_KEY` | When the trip ends |
+| Text messages waiting to go out | Encrypted with `VAULT_KEY` | When sent, or when the session ends |
+| Texts sent per number per day | HMAC of the number, keyed from `VAULT_KEY` | After two days |
+
+`VAULT_KEY` lives in the server's environment and not on its disk, so a copy of the database alone
+does not open the trips or the waiting messages. The logs record session ids and events; phone
+numbers appear masked (`+255******78`), and tokens, links and message text do not appear at all.
+
+## Limits on text messages
+
+The server texts only the numbers given when a trip starts, so it cannot be turned into a way to text
+anyone at all:
+
+- At most five numbers per trip, each a Tanzanian mobile number (`+255`, then 6 or 7, then eight
+  digits).
+- Her name may contain only letters, spaces, apostrophes and hyphens, up to 40 characters, so a caller
+  cannot put a link or a phone number into a message that goes out under the service's name.
+- The link has to be this server's page for this same session.
+- All trips together get at most `SMS_DAILY_LIMIT` messages a day (100 by default), and any one number
+  at most 10. Messages over the daily limit wait for the next day.
+
+The per-address request limits are loose on purpose. Mobile networks in Tanzania put many phones
+behind one address, so tight limits would block real people; these only slow down a script.
+
+## On the phone
+
+- Her name, her contacts, the PIN hash and the running session's tokens and key are kept with
+  `expo-secure-store`, which encrypts them with a key from the Android Keystore. Locations waiting to
+  be sent sit in AsyncStorage, already encrypted.
+- `allowBackup` is off, so none of this goes into Android backups.
+- The PIN is 4 to 6 digits, stored as PBKDF2-SHA256 with 20,000 iterations and a random salt. The wait
+  after wrong tries is what protects it. Against someone who copied the storage off the phone, a hash
+  of so few digits would not hold for long at any cost setting.
+- A `fika://` link from outside the app only opens the home screen, and first-run setup refuses to run
+  once a PIN exists, so a link cannot reset the PIN.
+
+## The contacts' page
+
+The page has a strict Content Security Policy: scripts, styles and requests go only to the server
+itself, with no inline code, and images come only from the server and `tile.openstreetmap.org`. The
+server serves its own copy of Leaflet, so no other site supplies code to the page. Every response
+carries `X-Robots-Tag: noindex`, `robots.txt` disallows everything, and the referrer policy is
+`strict-origin`.
+
+## Known limits
+
+1. During a trip, the server can read her locations. It holds the link, encrypted with `VAULT_KEY`, so
+   that it can text it, and the link contains the key. Someone with the database and `VAULT_KEY` can
+   follow her until the trip ends. This includes a trip she turned into an SOS. An SOS started on its
+   own never sends the link to the server.
+2. Text messages are not encrypted. The mobile networks, Africa's Talking (for the messages the server
+   sends) and anyone who reads a contact's messages can see the link and use it while she shares.
+3. Anyone with the link can see where she is until she ends. A contact can forward it; the page asks
+   them not to.
+4. Map tiles come from OpenStreetMap's servers, which see each contact's IP address and the part of
+   the map being looked at.
+5. The wait after wrong PINs is measured with the phone's clock. Someone holding the phone can move the
+   clock forward to skip it, which turns a wait of up to 15 minutes per guess into a trip to the
+   settings. A real fix needs a clock the user cannot change, which Expo does not provide.
+6. The PIN guards the app's screens, not the session itself. The write token is in the app's storage,
+   and on a rooted phone someone could take it and end the session through the server's API.
+7. She has to press send in the SMS app. If the phone is taken before she does, nobody is told about
+   that SOS, because the server has no numbers for it.
+8. If she ends a trip without a network and the phone stays offline past the deadline, the server texts
+   her contacts anyway. The phone keeps retrying until the server hears that she ended it.
+9. The per-address request limits are kept in memory and reset when the server restarts. The text
+   message limits are kept in the database.
+
+## Dependencies
+
+The phone's encryption uses `@noble/ciphers` and `@noble/hashes`, pinned at 2.4.0. The server has one
+runtime dependency, Leaflet 1.9.4, which it serves to the contacts' page.
+
+`npm audit` in `app/` reports moderate advisories in `glob` and `minimatch`. Both come in through Jest
+and Expo's build tools, which run on the developer's computer and do not ship in the app. The fix npm
+offers would downgrade Expo to version 52, so it has not been applied.
