@@ -22,7 +22,9 @@ Mandela Road are test data.*
 She presses SOS and has five seconds to cancel. Then the phone's own SMS app opens with a message to
 her contacts, already written: her name, a Google Maps link to where she was, and a link to a live map.
 She presses send herself, since the app has no permission to send texts. The message goes out from her
-own number, so it works without a data bundle and while the server is down.
+own number, so it works without a data bundle and while the server is down. As soon as the phone
+reaches the server, Fika texts the same people too, in case her phone was taken before she pressed
+send.
 
 From then on the phone sends its location about every 10 seconds, encrypted, and the contacts' page
 shows it on the map with the time, the accuracy and her battery level.
@@ -42,7 +44,14 @@ five wrong tries she has to wait 30 seconds, and the wait doubles with each wron
 minutes. Raising an SOS never asks for the PIN.
 
 When she ends, the server deletes her locations at once. If it had texted her contacts, it texts them
-again to say she is safe; after an SOS, the app offers to send that text from her phone.
+again to say she is safe; otherwise, if she had texted them herself, the app offers to send that news
+from her phone.
+
+She can also set a duress PIN (*PIN ya hatari*) for when someone forces her to switch the alert off.
+Typed instead of her own PIN, it makes the app look exactly as if the alert had ended. Underneath, her
+location keeps going out under a plain notification ("Fika: Inafanya kazi"), and the server texts her
+contacts that she used the duress PIN and that a message saying she is safe may not be true. Once she
+is safe, she raises an SOS, which brings the alert back into view, and ends it with her own PIN.
 
 ## Privacy
 
@@ -51,10 +60,10 @@ key travels only in the part of the link after `#`, which browsers do not send t
 server stores locations it cannot read. There are no accounts, and the server stores only SHA-256
 hashes of the session tokens.
 
-Trips are the exception. To text her contacts when she does not arrive, the server has to hold her
-name, their numbers and the link, and the link holds the key. It keeps these encrypted under its own
-key and deletes them when the trip ends. [SECURITY.md](SECURITY.md) covers this and the other limits
-of the design.
+There is one exception. To text her contacts itself, the server has to hold her name, their numbers
+and the link while an SOS or a trip runs, and the link holds the key. It keeps these encrypted under
+its own key and deletes them when she ends. [SECURITY.md](SECURITY.md) covers this and the other
+limits of the design.
 
 ## Layout
 
@@ -109,8 +118,8 @@ makes the bundle for Google Play. For those, set `EXPO_PUBLIC_API_URL` as an EAS
 
 Every screen of the app is built, along with the server and the contacts' page. The tests cover the
 parts that decide whether her contacts get a false alarm or no alarm at all: ending a trip with no
-network, a server answer that never arrives, two syncs at once, a message queued as the trip ends. The
-contacts' page has been checked in Chrome.
+network, a server answer that never arrives, two syncs at once, a message queued as the trip ends, a
+duress PIN used offline. The contacts' page has been checked in Chrome.
 
 Still to do:
 

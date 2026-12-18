@@ -15,7 +15,7 @@ describe('starting an SOS session', () => {
         const phone = newSession();
         const first = await s.call('/api/session', { method: 'PUT', token: phone.writeToken, body: sosBody(phone) });
         assert.equal(first.status, 201);
-        assert.deepEqual(await first.json(), { kind: 'sos', status: 'alert', deadline: null, notified: false, endedAt: null });
+        assert.deepEqual(await first.json(), { kind: 'sos', status: 'alert', deadline: null, notified: false, duress: false, endedAt: null });
 
         const again = await s.call('/api/session', { method: 'PUT', token: phone.writeToken, body: sosBody(phone) });
         assert.equal(again.status, 200);

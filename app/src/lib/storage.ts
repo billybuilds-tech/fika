@@ -38,6 +38,12 @@ export interface Active {
     // When a trip was turned into an SOS.
     raisedAt: number | null;
     reminders: string[];
+    // The server has her contacts for this session and texts them itself. Always so for a trip.
+    notifies?: boolean;
+    // She ended it with the duress PIN: the server must be told, until it confirms.
+    duress?: boolean;
+    // The screens show no running session, though it runs. Cleared when she raises an SOS.
+    hidden?: boolean;
 }
 
 // The last session that ended, kept so the home screen can say how it went. Times only.
@@ -50,6 +56,7 @@ export interface Finished {
 const KEYS = {
     profile: 'fika.profile',
     pin: 'fika.pin',
+    duressPin: 'fika.pin.duress',
     failures: 'fika.pin.failures',
     active: 'fika.active',
     finished: 'fika.finished',
@@ -75,6 +82,10 @@ export const saveProfile = (profile: Profile) => writeJson(KEYS.profile, profile
 
 export const loadPin = () => readJson<PinRecord>(KEYS.pin);
 export const savePin = (record: PinRecord) => writeJson(KEYS.pin, record);
+
+export const loadDuressPin = () => readJson<PinRecord>(KEYS.duressPin);
+export const saveDuressPin = (record: PinRecord) => writeJson(KEYS.duressPin, record);
+export const clearDuressPin = () => SecureStore.deleteItemAsync(KEYS.duressPin);
 
 export interface Failures {
     count: number;

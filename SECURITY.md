@@ -9,9 +9,9 @@ Please report security problems privately through GitHub (the repository's Secur
 
 ## Who can see her location
 
-People who have the link can see it while she shares. During an SOS the server cannot, and neither can
-someone who copies its database. During a trip the server holds the link so it can text it to her
-contacts, which gives whoever runs the server a way in; see [Known limits](#known-limits).
+People who have the link can see it while she shares. Someone who copies the server's database cannot.
+While an SOS or a trip runs, the server holds the link so that it can text it to her contacts, which
+gives whoever runs the server a way in; see [Known limits](#known-limits).
 
 ## Keys and tokens
 
@@ -45,25 +45,26 @@ the two sides on the same format.
 | Session: kind, status, deadline, times | Plain | 24 hours after it ends, or after 7 days without a location |
 | Her name | Encrypted with the session key | With the session |
 | Locations, at most the newest 5,000 | Encrypted with the session key | As soon as she ends |
-| Trip: her name, up to five numbers, the link | Encrypted with `VAULT_KEY` | When the trip ends |
+| Who to text: her name, up to five numbers, the link | Encrypted with `VAULT_KEY` | When she ends |
+| Whether she used the duress PIN | Plain | With the session |
 | Text messages waiting to go out | Encrypted with `VAULT_KEY` | When sent, or when the session ends |
 | Texts sent per number per day | HMAC of the number, keyed from `VAULT_KEY` | After two days |
 
 `VAULT_KEY` lives in the server's environment and not on its disk, so a copy of the database alone
-does not open the trips or the waiting messages. The logs record session ids and events; phone
+does not open the contacts or the waiting messages. The logs record session ids and events; phone
 numbers appear masked (`+255******78`), and tokens, links and message text do not appear at all.
 
 ## Limits on text messages
 
-The server texts only the numbers given when a trip starts, so it cannot be turned into a way to text
-anyone at all:
+The server texts only the numbers given when an SOS or a trip starts, so it cannot be turned into a
+way to text anyone at all:
 
-- At most five numbers per trip, each a Tanzanian mobile number (`+255`, then 6 or 7, then eight
+- At most five numbers per session, each a Tanzanian mobile number (`+255`, then 6 or 7, then eight
   digits).
 - Her name may contain only letters, spaces, apostrophes and hyphens, up to 40 characters, so a caller
   cannot put a link or a phone number into a message that goes out under the service's name.
 - The link has to be this server's page for this same session.
-- All trips together get at most `SMS_DAILY_LIMIT` messages a day (100 by default), and any one number
+- All sessions together get at most `SMS_DAILY_LIMIT` messages a day (100 by default), and any one number
   at most 10. Messages over the daily limit wait for the next day.
 
 The per-address request limits are loose on purpose. Mobile networks in Tanzania put many phones
@@ -81,6 +82,16 @@ behind one address, so tight limits would block real people; these only slow dow
 - A `fika://` link from outside the app only opens the home screen, and first-run setup refuses to run
   once a PIN exists, so a link cannot reset the PIN.
 
+## The duress PIN
+
+The duress PIN is meant for someone standing over her while she switches the alert off. Typed on the
+screen that ends a session, it is accepted like her own PIN and the app shows what a real end would
+show. The session goes on as an SOS: the phone keeps sending its location under a plain notification,
+tells the server on every sync until the server confirms, and the server texts her contacts. Their
+page says she used the duress PIN. On every other PIN screen the duress PIN counts as wrong, and it
+resets the count of wrong tries the way her own PIN does, so no wait appears afterwards. Setting,
+changing or removing it takes her own PIN, and the two cannot be the same.
+
 ## The contacts' page
 
 The page has a strict Content Security Policy: scripts, styles and requests go only to the server
@@ -91,10 +102,10 @@ carries `X-Robots-Tag: noindex`, `robots.txt` disallows everything, and the refe
 
 ## Known limits
 
-1. During a trip, the server can read her locations. It holds the link, encrypted with `VAULT_KEY`, so
-   that it can text it, and the link contains the key. Someone with the database and `VAULT_KEY` can
-   follow her until the trip ends. This includes a trip she turned into an SOS. An SOS started on its
-   own never sends the link to the server.
+1. While a session runs, the server can read her locations. It holds the link, encrypted with
+   `VAULT_KEY`, so that it can text it, and the link contains the key. Someone with the database and
+   `VAULT_KEY` can follow her until she ends. The one SOS that never gives the server the link is one
+   whose contacts the server refused; the phone then registers it without them.
 2. Text messages are not encrypted. The mobile networks, Africa's Talking (for the messages the server
    sends) and anyone who reads a contact's messages can see the link and use it while she shares.
 3. Anyone with the link can see where she is until she ends. A contact can forward it; the page asks
@@ -106,12 +117,16 @@ carries `X-Robots-Tag: noindex`, `robots.txt` disallows everything, and the refe
    settings. A real fix needs a clock the user cannot change, which Expo does not provide.
 6. The PIN guards the app's screens, not the session itself. The write token is in the app's storage,
    and on a rooted phone someone could take it and end the session through the server's API.
-7. She has to press send in the SMS app. If the phone is taken before she does, nobody is told about
-   that SOS, because the server has no numbers for it.
+7. If the phone is taken before she presses send in the SMS app and before it has reached the server,
+   nobody is told about that SOS.
 8. If she ends a trip without a network and the phone stays offline past the deadline, the server texts
    her contacts anyway. The phone keeps retrying until the server hears that she ended it.
 9. The per-address request limits are kept in memory and reset when the server restarts. The text
    message limits are kept in the database.
+10. The duress PIN hides the alert from the app's screens, not from the phone. Android requires a
+    notification while locations go out with the screen off, so a plain "Fika" notification stays,
+    and someone who knows the app may notice it. Without a network, her contacts hear nothing until
+    the phone reaches the server.
 
 ## Dependencies
 

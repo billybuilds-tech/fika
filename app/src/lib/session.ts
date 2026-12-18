@@ -1,7 +1,7 @@
 import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
-import { ApiError, createSession, endSession, moveDeadline, raiseAlert, readState, sendPoints, type ServerState } from './api';
+import { ApiError, createSession, endSession, moveDeadline, type Notify, raiseAlert, raiseDuress, readState, sendPoints, type ServerState } from './api';
 import { API_URL } from './config';
 import { hashToken, keyBytes, newSecrets, seal, viewerLink, type Secrets } from './crypto';
 import { clock, type Place } from './messages';
@@ -37,6 +37,12 @@ export const tripLost = (active: Active) => active.kind === 'trip' && active.sta
 
 const sealProfile = (secrets: Secrets, name: string) => seal(keyBytes(secrets), { name }, 'profile');
 
+const notifyFor = (profile: Profile, secrets: Secrets): Notify => ({
+    name: profile.name,
+    contacts: profile.contacts.map((c) => c.phone),
+    link: viewerLink(API_URL, secrets),
+});
+
 const fromServer = (state: ServerState): Partial<Active> => ({
     status: state.status,
     deadline: state.deadline,
@@ -65,22 +71,32 @@ const TRACKING = {
 
 export type { TrackingMode };
 
+// The notification Android requires while locations go out with the screen off. A session
+// ended with the duress PIN keeps going under one that does not say what it is doing.
+const NOTICE = {
+    open: {
+        notificationTitle: 'Mahali ulipo panashirikiwa',
+        notificationBody: 'Watu wako wa dharura wanaona ulipo mpaka useme uko salama.',
+        notificationColor: '#1F5EFF',
+    },
+    quiet: {
+        notificationTitle: 'Fika',
+        notificationBody: 'Inafanya kazi.',
+        notificationColor: '#141821',
+    },
+};
+
 // Starts sending locations. With background permission this keeps going when the screen is off,
 // under a notification Android requires. Without it, locations go only while the app is open,
 // and the screen says so.
-export async function startTracking(kind: 'sos' | 'trip'): Promise<TrackingMode> {
+export async function startTracking(kind: 'sos' | 'trip', quiet = false): Promise<TrackingMode> {
     await stopTracking();
     try {
         await Location.startLocationUpdatesAsync(LOCATION_TASK, {
             ...TRACKING[kind],
             pausesUpdatesAutomatically: false,
-            showsBackgroundLocationIndicator: true,
-            foregroundService: {
-                notificationTitle: 'Mahali ulipo panashirikiwa',
-                notificationBody: 'Watu wako wa dharura wanaona ulipo mpaka useme uko salama.',
-                notificationColor: '#1F5EFF',
-                killServiceOnDestroy: false,
-            },
+            showsBackgroundLocationIndicator: !quiet,
+            foregroundService: { ...NOTICE[quiet ? 'quiet' : 'open'], killServiceOnDestroy: false },
         });
         return 'background';
     } catch {
@@ -136,7 +152,7 @@ async function resume(): Promise<TrackingMode> {
     if (!active || !HAS_SERVER) return 'none';
     const mode = await trackingMode();
     if (mode !== 'none') return mode;
-    const started = await startTracking(active.status === 'alert' ? 'sos' : 'trip');
+    const started = await startTracking(active.status === 'alert' ? 'sos' : 'trip', !!active.hidden);
     // She may have ended the session while tracking was starting.
     if ((await loadActive())?.secrets.writeToken !== active.secrets.writeToken) {
         await stopTracking();
@@ -256,6 +272,9 @@ const fresh = (kind: 'sos' | 'trip', secrets: Secrets): Active => ({
     smsCount: 0,
     raisedAt: null,
     reminders: [],
+    notifies: kind === 'trip',
+    duress: false,
+    hidden: false,
 });
 
 // SOS never waits for the server. It is saved and tracking starts at once; the server hears
@@ -279,7 +298,10 @@ const starting = new Set<string>();
 // A trip needs the server from the start, because the server is what texts the contacts if
 // the phone is lost or switched off. If it cannot be reached, the trip does not start.
 export async function startTrip(profile: Profile, minutes: number): Promise<Active> {
-    if (await loadActive()) throw new Error('A session is already running');
+    const existing = await loadActive();
+    // A session ended with the duress PIN is still running: it comes back into view as an SOS.
+    if (existing?.hidden) return escalate(existing);
+    if (existing) throw new Error('A session is already running');
     const secrets = newSecrets();
     const token = secrets.writeToken;
     let reminders: string[] = [];
@@ -296,7 +318,7 @@ export async function startTrip(profile: Profile, minutes: number): Promise<Acti
             viewHash: hashToken(secrets.viewToken),
             profile: sealProfile(secrets, profile.name),
             deadline: Date.now() + minutes * MINUTE,
-            trip: { name: profile.name, contacts: profile.contacts.map((c) => c.phone), link: viewerLink(API_URL, secrets) },
+            notify: notifyFor(profile, secrets),
         });
         reminders = await scheduleReminders(state.deadline ?? Date.now());
         active = { ...fresh('trip', secrets), ...fromServer(state), synced: true, reminders };
@@ -330,7 +352,7 @@ export async function escalate(active: Active): Promise<Active> {
     const token = active.secrets.writeToken;
     await cancelReminders(active.reminders);
     const raised =
-        (await patch(token, (current) => ({ status: 'alert', raisedAt: current.raisedAt ?? Date.now(), reminders: [] }))) ?? active;
+        (await patch(token, (current) => ({ status: 'alert', raisedAt: current.raisedAt ?? Date.now(), reminders: [], hidden: false }))) ?? active;
     if (HAS_SERVER) await startTracking('sos');
     if (raised.synced) {
         try {
@@ -357,6 +379,26 @@ export async function finish(): Promise<boolean> {
     await saveFinished({ kind: active.kind, startedAt: active.startedAt, endedAt: Date.now() });
     await sync();
     return (await loadPendingEnds()).length === 0;
+}
+
+// The duress PIN: someone is making her switch it off. The screens show it as over, the way
+// finish() would leave them, while the session goes on as an SOS under a quiet notification and
+// the server tells her contacts. She ends it for real by raising an SOS and using her own PIN.
+export async function finishUnderDuress(): Promise<void> {
+    const active = await loadActive();
+    if (!active) return;
+    await cancelReminders(active.reminders);
+    const hidden = await patch(active.secrets.writeToken, (current) => ({
+        status: 'alert',
+        raisedAt: current.raisedAt ?? Date.now(),
+        reminders: [],
+        duress: true,
+        hidden: true,
+    }));
+    if (!hidden) return;
+    await saveFinished({ kind: active.kind, startedAt: active.startedAt, endedAt: Date.now() });
+    if (HAS_SERVER) await startTracking('sos', true);
+    sync().catch(() => {});
 }
 
 async function flushEnds() {
@@ -395,14 +437,21 @@ async function runSync(): Promise<Active | null> {
     if (!active.synced) {
         const profile = await loadProfile();
         if (!profile) return active;
+        const body = { kind: 'sos' as const, viewHash: hashToken(active.secrets.viewToken), profile: sealProfile(active.secrets, profile.name) };
         try {
-            const state = await createSession(token, {
-                kind: 'sos',
-                viewHash: hashToken(active.secrets.viewToken),
-                profile: sealProfile(active.secrets, profile.name),
-            });
+            let state: ServerState;
+            let notifies = true;
+            try {
+                state = await createSession(token, { ...body, notify: notifyFor(profile, active.secrets) });
+            } catch (error) {
+                // The server refused the contacts. The live link matters more: register without
+                // them, and her own text message is the one that goes out.
+                if (!(error instanceof ApiError && error.status === 400)) throw error;
+                state = await createSession(token, body);
+                notifies = false;
+            }
             // A trip raised to SOS stays an SOS whatever an older answer says.
-            if (!(await patch(token, (current) => ({ ...fromServer(state), status: current.status, synced: true })))) return null;
+            if (!(await patch(token, (current) => ({ ...fromServer(state), status: current.status, synced: true, notifies })))) return null;
         } catch {
             return loadActive();
         }
@@ -424,14 +473,14 @@ async function runSync(): Promise<Active | null> {
             await clearActive();
             return null;
         }
-        // An SOS raised on a trip while offline: the server still thinks it is a trip, so it is
-        // told again on every sync until it agrees.
-        if ((await loadActive())?.status === 'alert' && state.status !== 'alert') {
-            try {
-                state = await raiseAlert(token);
-            } catch {
-                // Next sync.
-            }
+        // An SOS raised on a trip, or the duress PIN used, while offline: the server is told
+        // again on every sync until it agrees.
+        const latest = await loadActive();
+        try {
+            if (latest?.duress && !state.duress) state = await raiseDuress(token);
+            else if (latest?.status === 'alert' && state.status !== 'alert') state = await raiseAlert(token);
+        } catch {
+            // Next sync.
         }
         return patch(token, (current) => ({
             ...fromServer(state),

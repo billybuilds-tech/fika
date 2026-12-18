@@ -38,18 +38,18 @@ describe('starting a trip', () => {
         ['a deadline under five minutes away', { deadline: Date.UTC(2026, 11, 18, 9, 4) }],
         ['a deadline over a day away', { deadline: Date.UTC(2026, 11, 19, 9, 1) }],
         ['a deadline that is not a whole number', { deadline: '2026-12-18T10:00:00Z' }],
-        ['a number outside Tanzania', { trip: { contacts: ['+254712345678'] } }],
-        ['a landline number', { trip: { contacts: ['+255222123456'] } }],
-        ['a local number without +255', { trip: { contacts: ['0712345678'] } }],
-        ['the same number twice', { trip: { contacts: ['+255712345678', '+255712345678'] } }],
-        ['six contacts', { trip: { contacts: ['+255712000001', '+255712000002', '+255712000003', '+255712000004', '+255712000005', '+255712000006'] } }],
-        ['no contacts', { trip: { contacts: [] } }],
-        ['a name with a link in it', { trip: { name: 'Asha www.evil.example' } }],
-        ['a name with a phone number in it', { trip: { name: 'Asha 0712345678' } }],
-        ['a name with a slash', { trip: { name: 'Asha/evil' } }],
-        ['a name of 41 letters', { trip: { name: 'A'.repeat(41) } }],
-        ['an empty name', { trip: { name: '   ' } }],
-        ['a link to another site', { trip: { link: 'https://evil.example/v#AAAAAAAAAAAAAAAAAAAAAA.' + 'A'.repeat(43) } }],
+        ['a number outside Tanzania', { notify: { contacts: ['+254712345678'] } }],
+        ['a landline number', { notify: { contacts: ['+255222123456'] } }],
+        ['a local number without +255', { notify: { contacts: ['0712345678'] } }],
+        ['the same number twice', { notify: { contacts: ['+255712345678', '+255712345678'] } }],
+        ['six contacts', { notify: { contacts: ['+255712000001', '+255712000002', '+255712000003', '+255712000004', '+255712000005', '+255712000006'] } }],
+        ['no contacts', { notify: { contacts: [] } }],
+        ['a name with a link in it', { notify: { name: 'Asha www.evil.example' } }],
+        ['a name with a phone number in it', { notify: { name: 'Asha 0712345678' } }],
+        ['a name with a slash', { notify: { name: 'Asha/evil' } }],
+        ['a name of 41 letters', { notify: { name: 'A'.repeat(41) } }],
+        ['an empty name', { notify: { name: '   ' } }],
+        ['a link to another site', { notify: { link: 'https://evil.example/v#AAAAAAAAAAAAAAAAAAAAAA.' + 'A'.repeat(43) } }],
     ]) {
         test(`refuses ${label}`, async () => {
             const { res } = await startTrip(changes);
@@ -59,13 +59,13 @@ describe('starting a trip', () => {
 
     test('refuses a link to this server that belongs to another session', async () => {
         const other = newSession();
-        const { res } = await startTrip({ trip: { link: other.link } });
+        const { res } = await startTrip({ notify: { link: other.link } });
         assert.equal(res.status, 400);
         assert.equal((await res.json()).error, 'bad_link');
     });
 
     test('accepts a name with Swahili and other letters, apostrophes and hyphens', async () => {
-        const { res } = await startTrip({ trip: { name: "  Mwanaid'i   Al-Amin Zoë " } });
+        const { res } = await startTrip({ notify: { name: "  Mwanaid'i   Al-Amin Zoë " } });
         assert.equal(res.status, 201);
     });
 });
@@ -241,7 +241,7 @@ describe('text message limits', () => {
                 await busy.call('/api/session', {
                     method: 'PUT',
                     token: phone.writeToken,
-                    body: tripBody(phone, busy.clock, { trip: { contacts: ['+255712345678'] } }),
+                    body: tripBody(phone, busy.clock, { notify: { contacts: ['+255712345678'] } }),
                 });
                 await busy.call('/api/session', { method: 'PATCH', token: phone.writeToken, body: { status: 'alert' } });
             }
@@ -269,6 +269,6 @@ describe('text message limits', () => {
         assert.ok(!text.includes('712345678'));
         assert.ok(!text.includes(phone.writeToken));
         assert.ok(!text.includes(phone.viewToken));
-        assert.ok(!s.db.sessionByWrite(hashToken(phone.writeToken)).trip.includes('255'));
+        assert.ok(!s.db.sessionByWrite(hashToken(phone.writeToken)).notify.includes('255'));
     });
 });

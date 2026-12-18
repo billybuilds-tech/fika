@@ -86,8 +86,11 @@ export function newSession() {
     };
 }
 
-export function sosBody(s) {
-    return { kind: 'sos', viewHash: s.viewHash, profile: s.profile };
+// An SOS, with the contacts for the server to text when they are given.
+export function sosBody(s, contacts) {
+    const body = { kind: 'sos', viewHash: s.viewHash, profile: s.profile };
+    if (contacts) body.notify = { name: 'Asha Mussa', contacts, link: s.link };
+    return body;
 }
 
 export function tripBody(s, clock, changes = {}) {
@@ -97,6 +100,6 @@ export function tripBody(s, clock, changes = {}) {
         profile: s.profile,
         deadline: clock.now + 30 * MINUTE,
         ...changes,
-        trip: { name: 'Asha Mussa', contacts: ['+255712345678', '+255655000111'], link: s.link, ...changes.trip },
+        notify: { name: 'Asha Mussa', contacts: ['+255712345678', '+255655000111'], link: s.link, ...changes.notify },
     };
 }

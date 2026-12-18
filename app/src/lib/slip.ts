@@ -57,7 +57,7 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
                   }
                 : { key: 'sms', mark: 'pending', time: null, text: 'SMS yako bado haijatumwa', detail: 'Bonyeza "Tuma SMS" hapa chini.' }
         );
-        if (trip && a.synced) {
+        if (a.synced && (trip || a.notifies)) {
             lines.push(
                 a.notified
                     ? { key: 'server-sms', mark: 'done', time: null, text: 'Huduma imewatumia watu wako SMS ya SOS' }

@@ -85,7 +85,13 @@ function render(data) {
         $('stale').hidden = true;
         return;
     }
-    if (data.status === 'alert') {
+    if (data.status === 'alert' && data.duress) {
+        show(
+            'alert',
+            `${who} anahitaji msaada`,
+            'Alizima tahadhari kwa PIN ya hatari, kwa hiyo huenda amelazimishwa. Simu yake inaonyesha kwamba imezimwa, lakini mahali alipo panaendelea kuonekana hapa. Piga 112.'
+        );
+    } else if (data.status === 'alert') {
         show('alert', `${who} anahitaji msaada`, 'Amebonyeza SOS. Mahali alipo panaonekana hapa chini. Kama yuko hatarini, piga 112.');
     } else if (data.status === 'overdue') {
         show('overdue', `${who} hajathibitisha kufika salama`, `Alitakiwa kuthibitisha kabla ya saa ${deadline}. Jaribu kumpigia simu. Usipompata, piga 112.`);

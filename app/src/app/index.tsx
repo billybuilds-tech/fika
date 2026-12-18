@@ -19,7 +19,8 @@ interface Loaded {
 
 async function load(): Promise<Loaded> {
     const [profile, pin, active] = await Promise.all([loadProfile(), loadPin(), loadActive()]);
-    if (active) return { profile, pin: !!pin, active, tracking: await trackingMode(), readiness: null };
+    // A session hidden by the duress PIN runs on, and this screen looks as if it had ended.
+    if (active && !active.hidden) return { profile, pin: !!pin, active, tracking: await trackingMode(), readiness: null };
     const [location, notifications, ends, finished] = await Promise.all([locationAccess(), notificationsAllowed(), pendingEnds(), loadFinished()]);
     return {
         profile,

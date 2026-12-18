@@ -3,7 +3,8 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 // What the server keeps. Locations arrive already encrypted by the phone (points.body), and the
-// server has no key for them. Trip details and waiting text messages are sealed with the vault.
+// server has no key for them. Who to text (sessions.notify) and waiting text messages are sealed
+// with the vault.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY,
@@ -13,8 +14,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     status TEXT NOT NULL CHECK (status IN ('watching', 'overdue', 'alert', 'ended')),
     profile TEXT NOT NULL,
     deadline INTEGER,
-    trip TEXT,
+    -- Her name, her contacts' numbers and the link, sealed, for the server's own text messages.
+    notify TEXT,
     notified INTEGER NOT NULL DEFAULT 0,
+    -- She ended the session with her duress PIN: her phone shows it as over, but it is not.
+    duress INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     last_point_at INTEGER,
@@ -56,19 +60,39 @@ CREATE TABLE IF NOT EXISTS sms_numbers (
 );
 `;
 
+// Databases made by an earlier version are brought up to this one. user_version counts the steps.
+const VERSION = 1;
+
+function migrate(db) {
+    if (db.prepare('PRAGMA user_version').get().user_version >= VERSION) return;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+        const columns = db.prepare('PRAGMA table_info(sessions)').all().map((c) => c.name);
+        // 1: trip details became "who to text", for an SOS as well as a trip; duress was added.
+        if (columns.includes('trip')) db.exec('ALTER TABLE sessions RENAME COLUMN trip TO notify');
+        if (!columns.includes('duress')) db.exec('ALTER TABLE sessions ADD COLUMN duress INTEGER NOT NULL DEFAULT 0');
+        db.exec(`PRAGMA user_version = ${VERSION}`);
+        db.exec('COMMIT');
+    } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+    }
+}
+
 export function openDatabase(path) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     const db = new DatabaseSync(path);
     db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
     db.exec(SCHEMA);
+    migrate(db);
 
     const sql = (text) => db.prepare(text);
     const q = {
         byId: sql('SELECT * FROM sessions WHERE id = ?'),
         byWrite: sql('SELECT * FROM sessions WHERE write_hash = ?'),
         byView: sql('SELECT * FROM sessions WHERE view_hash = ?'),
-        insert: sql(`INSERT INTO sessions (write_hash, view_hash, kind, status, profile, deadline, trip, created_at, updated_at)
+        insert: sql(`INSERT INTO sessions (write_hash, view_hash, kind, status, profile, deadline, notify, created_at, updated_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
         addPoint: sql('INSERT INTO points (session_id, body, received_at) VALUES (?, ?, ?)'),
         touch: sql('UPDATE sessions SET last_point_at = ?, updated_at = ? WHERE id = ?'),
@@ -78,9 +102,10 @@ export function openDatabase(path) {
         latestPoints: sql('SELECT id, body, received_at FROM points WHERE session_id = ? ORDER BY id DESC LIMIT ?'),
         setDeadline: sql("UPDATE sessions SET deadline = ?, updated_at = ? WHERE id = ? AND status = 'watching'"),
         setAlert: sql("UPDATE sessions SET status = 'alert', updated_at = ? WHERE id = ? AND status IN ('watching', 'overdue')"),
+        setDuress: sql("UPDATE sessions SET status = 'alert', duress = 1, updated_at = ? WHERE id = ? AND status <> 'ended' AND duress = 0"),
         due: sql("SELECT * FROM sessions WHERE status = 'watching' AND deadline <= ? ORDER BY deadline LIMIT 50"),
         markOverdue: sql("UPDATE sessions SET status = 'overdue', updated_at = ? WHERE id = ? AND status = 'watching'"),
-        end: sql(`UPDATE sessions SET status = 'ended', trip = NULL, ended_at = ?, updated_at = ?
+        end: sql(`UPDATE sessions SET status = 'ended', notify = NULL, ended_at = ?, updated_at = ?
                   WHERE id = ? AND status <> 'ended'`),
         dropPoints: sql('DELETE FROM points WHERE session_id = ?'),
         notified: sql('UPDATE sessions SET notified = 1 WHERE id = ?'),
@@ -123,7 +148,7 @@ export function openDatabase(path) {
         sessionByWrite: (hash) => q.byWrite.get(hash),
         sessionByView: (hash) => q.byView.get(hash),
         insertSession: (s) =>
-            q.insert.run(s.writeHash, s.viewHash, s.kind, s.status, s.profile, s.deadline, s.trip, s.now, s.now)
+            q.insert.run(s.writeHash, s.viewHash, s.kind, s.status, s.profile, s.deadline, s.notify, s.now, s.now)
                 .lastInsertRowid,
         addPoints(sessionId, bodies, now, keep) {
             transaction(() => {
@@ -136,6 +161,7 @@ export function openDatabase(path) {
         latestPoints: (sessionId, limit) => q.latestPoints.all(sessionId, limit).reverse(),
         setDeadline: (id, deadline, now) => q.setDeadline.run(deadline, now, id).changes === 1,
         setAlert: (id, now) => q.setAlert.run(now, id).changes === 1,
+        setDuress: (id, now) => q.setDuress.run(now, id).changes === 1,
         dueTrips: (now) => q.due.all(now),
         markOverdue: (id, now) => q.markOverdue.run(now, id).changes === 1,
         end(id, now) {

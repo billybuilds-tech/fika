@@ -50,6 +50,7 @@ jest.mock('../api', () => {
         sendPoints: jest.fn(),
         readState: jest.fn(),
         raiseAlert: jest.fn(),
+        raiseDuress: jest.fn(),
         moveDeadline: jest.fn(),
         endSession: jest.fn(),
     };
@@ -57,15 +58,18 @@ jest.mock('../api', () => {
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as api from '../api';
 import { ApiError, type ServerState } from '../api';
-import { finish, onLocations, resumeTracking, startSos, startTrip, stopTracking, sync, trackingMode, tripLost } from '../session';
-import { loadActive, loadPendingEnds, loadQueue, savePendingEnds, saveProfile, saveQueue } from '../storage';
+import { checkPin } from '../guard';
+import { makePinRecord } from '../pin';
+import { finish, finishUnderDuress, onLocations, resumeTracking, startSos, startTrip, stopTracking, sync, trackingMode, tripLost } from '../session';
+import { loadActive, loadFinished, loadPendingEnds, loadQueue, saveDuressPin, savePendingEnds, savePin, saveProfile, saveQueue } from '../storage';
 
 const mocked = api as jest.Mocked<typeof api>;
 const offline = () => Promise.reject(new ApiError(0, 'offline'));
-const state = (s: Partial<ServerState> = {}): ServerState => ({ kind: 'sos', status: 'alert', deadline: null, notified: false, endedAt: null, ...s });
+const state = (s: Partial<ServerState> = {}): ServerState => ({ kind: 'sos', status: 'alert', deadline: null, notified: false, duress: false, endedAt: null, ...s });
 
 const fix = (lat: number, t = Date.now()) =>
     ({ coords: { latitude: lat, longitude: 39.28, accuracy: 12, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: t }) as Location.LocationObject;
@@ -80,6 +84,7 @@ beforeEach(async () => {
     mocked.readState.mockImplementation(offline);
     mocked.endSession.mockImplementation(offline);
     mocked.raiseAlert.mockImplementation(offline);
+    mocked.raiseDuress.mockImplementation(offline);
 });
 
 describe('ending a session', () => {
@@ -297,5 +302,101 @@ describe('a trip the server lost', () => {
 
         await sync();
         expect(mocked.createSession).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('an SOS the server texts about too', () => {
+    it('brings her contacts and the link, so the server can text them', async () => {
+        const sos = await startSos();
+        mocked.createSession.mockResolvedValue(state());
+        await sync();
+        const body = mocked.createSession.mock.calls.at(-1)![1];
+        expect(body.notify).toEqual({
+            name: 'Asha',
+            contacts: ['+255712345678'],
+            link: expect.stringContaining(`/v#${sos.secrets.viewToken}.${sos.secrets.key}`),
+        });
+        expect((await loadActive())?.notifies).toBe(true);
+    });
+
+    it('registers without them when the server refuses them, so the live link still works', async () => {
+        mocked.createSession.mockRejectedValueOnce(new ApiError(400, 'bad_contacts')).mockResolvedValueOnce(state());
+        await startSos();
+        await sync();
+        expect(mocked.createSession).toHaveBeenCalledTimes(2);
+        expect(mocked.createSession.mock.calls[1][1].notify).toBeUndefined();
+        expect(await loadActive()).toMatchObject({ synced: true, notifies: false });
+    });
+});
+
+describe('the duress PIN', () => {
+    const asha = { name: 'Asha', contacts: [{ name: 'Mama', phone: '+255712345678' }] };
+    const background = Location.startLocationUpdatesAsync as jest.Mock;
+    const quiet = expect.objectContaining({ showsBackgroundLocationIndicator: false, foregroundService: expect.objectContaining({ notificationTitle: 'Fika' }) });
+
+    async function trip() {
+        mocked.createSession.mockResolvedValueOnce(state({ kind: 'trip', status: 'watching', deadline: Date.now() + 30 * 60_000 }));
+        return startTrip(asha, 30);
+    }
+
+    afterEach(() => stopTracking());
+
+    it('is told apart from her own PIN, and leaves no wait behind that someone watching could notice', async () => {
+        await savePin(await makePinRecord('2580'));
+        await saveDuressPin(await makePinRecord('1397'));
+        expect(await checkPin('2580')).toEqual({ ok: true, duress: false });
+        for (let i = 0; i < 4; i += 1) await checkPin('0000');
+        expect(await checkPin('1397')).toEqual({ ok: true, duress: true });
+        expect(await checkPin('0000')).toEqual({ ok: false, waitMs: 0 });
+    });
+
+    it('hides the session from the screens while it goes on as an SOS under a quiet notification', async () => {
+        const started = await trip();
+        background.mockClear();
+        await finishUnderDuress();
+
+        expect(await loadActive()).toMatchObject({ hidden: true, duress: true, status: 'alert', reminders: [] });
+        expect(await loadFinished()).toMatchObject({ kind: 'trip', startedAt: started.startedAt });
+        expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalled();
+        expect(await loadPendingEnds()).toEqual([]);
+        expect(background).toHaveBeenLastCalledWith('fika-location', quiet);
+
+        // Still quiet when Android kills the app and it opens again.
+        await stopTracking();
+        background.mockClear();
+        await resumeTracking();
+        expect(background).toHaveBeenLastCalledWith('fika-location', quiet);
+    });
+
+    it('tells the server on every sync until it confirms', async () => {
+        await trip();
+        await finishUnderDuress();
+        mocked.readState.mockResolvedValue(state({ kind: 'trip', status: 'watching' }));
+        await sync();
+        expect(mocked.raiseDuress).toHaveBeenCalled();
+
+        mocked.raiseDuress.mockResolvedValueOnce(state({ kind: 'trip', status: 'alert', duress: true }));
+        await sync();
+        mocked.readState.mockResolvedValue(state({ kind: 'trip', status: 'alert', duress: true }));
+        const calls = mocked.raiseDuress.mock.calls.length;
+        await sync();
+        expect(mocked.raiseDuress).toHaveBeenCalledTimes(calls);
+        expect(await loadActive()).toMatchObject({ hidden: true, status: 'alert' });
+    });
+
+    it('comes back into view when she raises an SOS, with the usual notification', async () => {
+        await trip();
+        await finishUnderDuress();
+        background.mockClear();
+        await startSos();
+        expect(await loadActive()).toMatchObject({ hidden: false, duress: true, status: 'alert' });
+        expect(background).toHaveBeenLastCalledWith('fika-location', expect.objectContaining({ showsBackgroundLocationIndicator: true }));
+    });
+
+    it('comes back into view when she starts a trip, rather than failing', async () => {
+        await trip();
+        await finishUnderDuress();
+        const back = await startTrip(asha, 30);
+        expect(back).toMatchObject({ hidden: false, status: 'alert' });
     });
 });

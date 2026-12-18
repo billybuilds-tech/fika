@@ -8,7 +8,7 @@ import { askForLocation, askForNotifications, dial, type LocationAccess, locatio
 import { cleanName, validName } from '../lib/names';
 import { HAS_SERVER, pendingEnds, sync } from '../lib/session';
 import type { Line } from '../lib/slip';
-import { type Contact, loadActive, loadProfile, type Profile, saveProfile } from '../lib/storage';
+import { type Contact, loadActive, loadDuressPin, loadProfile, type Profile, saveProfile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { ContactsEditor } from '../ui/ContactsEditor';
 import { Field } from '../ui/Field';
@@ -34,6 +34,7 @@ export default function Settings() {
     const [name, setName] = useState('');
     const [nameNote, setNameNote] = useState<{ error: boolean; text: string } | null>(null);
     const [running, setRunning] = useState(false);
+    const [hasDuress, setHasDuress] = useState(false);
     // Sessions ended offline that the server has not heard about yet.
     const [ends, setEnds] = useState(0);
     const [location, setLocation] = useState<LocationAccess>('denied');
@@ -45,7 +46,9 @@ export default function Settings() {
                 setProfile(p);
                 if (p) setName(p.name);
             }, () => {});
-            loadActive().then((a) => setRunning(!!a), () => {});
+            // A session hidden by the duress PIN does not count as running here.
+            loadActive().then((a) => setRunning(!!a && !a.hidden), () => {});
+            loadDuressPin().then((d) => setHasDuress(!!d), () => {});
             pendingEnds().then(setEnds, () => {});
             sync().then(
                 () => pendingEnds().then(setEnds),
@@ -124,6 +127,27 @@ export default function Settings() {
                 <Button label="Badilisha PIN" variant="tonal" icon="lock" onPress={() => router.push('/change-pin')} />
             </Section>
 
+            {HAS_SERVER ? (
+                <Section title="PIN ya hatari">
+                    <Text variant="bodyLarge">
+                        Mtu akikulazimisha kuzima SOS au safari, andika PIN ya hatari badala ya PIN yako. Skrini itaonekana kama imezimwa, lakini
+                        mahali pako pataendelea kutumwa na watu wako watapata SMS kwamba huenda umelazimishwa.
+                    </Text>
+                    <Text variant="bodyMedium" color={c.inkSoft}>
+                        Ukiwa salama, fungua Fika, bonyeza SOS, kisha zima kwa PIN yako ya kawaida. SMS inahitaji simu yako ipate mtandao.
+                    </Text>
+                    <View style={styles.stack}>
+                        <Button
+                            label={hasDuress ? 'Badilisha PIN ya hatari' : 'Weka PIN ya hatari'}
+                            variant="tonal"
+                            icon="lock"
+                            onPress={() => router.push('/duress-pin')}
+                        />
+                        {hasDuress ? <Button label="Ondoa PIN ya hatari" variant="text" onPress={() => router.push('/duress-pin?remove=1')} /> : null}
+                    </View>
+                </Section>
+            ) : null}
+
             <Section title="Ruhusa">
                 <Slip lines={permissionLines} />
                 <View style={styles.stack}>
@@ -154,11 +178,11 @@ export default function Settings() {
 
             <Section title="Faragha">
                 <Text variant="bodyLarge">
-                    {`Jina lako, watu wako, namba zao na PIN vinakaa kwenye simu hii tu, vimefungwa. ${HAS_SERVER ? 'Ukiwasha SOS au safari, mahali pako panafungwa kwenye simu kabla ya kutumwa. Huduma haiwezi kupasoma; ufunguo uko ndani ya link pekee. Ukimaliza, mahali pako panafutwa kwenye huduma mara moja.' : 'Toleo hili halitumi mahali pako popote isipokuwa kwenye SMS unazotuma mwenyewe.'}`}
+                    {`Jina lako, watu wako, namba zao na PIN vinakaa kwenye simu hii tu, vimefungwa. ${HAS_SERVER ? 'Ukiwasha SOS au safari, mahali pako panafungwa kwenye simu kabla ya kutumwa, na ufunguo uko ndani ya link pekee. Ukimaliza, mahali pako panafutwa kwenye huduma mara moja.' : 'Toleo hili halitumi mahali pako popote isipokuwa kwenye SMS unazotuma mwenyewe.'}`}
                 </Text>
                 {HAS_SERVER ? (
                     <Text variant="bodyMedium" color={c.inkSoft}>
-                        Kwa safari, huduma inashika jina lako, namba za watu wako na link mpaka safari iishe, ili iweze kuwatumia SMS muda ukiisha.
+                        SOS au safari ikiendelea, huduma inashika jina lako, namba za watu wako na link, vikiwa vimefungwa, ili iweze kuwatumia SMS yenyewe. Vinafutwa ukimaliza.
                     </Text>
                 ) : null}
             </Section>

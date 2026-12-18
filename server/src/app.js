@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { hashToken, viewTokenFor } from './crypto.js';
 import { clientAddress, createRateLimiter } from './limits.js';
-import { alertMessage, overdueMessage, safeMessage, tanzaniaDay } from './messages.js';
+import { alertMessage, duressMessage, overdueMessage, safeMessage, tanzaniaDay } from './messages.js';
 import { loadStatics } from './statics.js';
 
 const MINUTE = 60_000;
@@ -136,6 +136,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         status: s.status,
         deadline: s.deadline,
         notified: s.notified === 1,
+        duress: s.duress === 1,
         endedAt: s.ended_at,
     });
 
@@ -146,12 +147,13 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         return value;
     }
 
-    function checkTrip(trip, viewHash) {
-        if (!trip || typeof trip !== 'object') fail(400, 'bad_trip');
-        const name = typeof trip.name === 'string' ? trip.name.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
+    // Who the server texts for this session, and with what name and link.
+    function checkNotify(notify, viewHash) {
+        if (!notify || typeof notify !== 'object') fail(400, 'bad_notify');
+        const name = typeof notify.name === 'string' ? notify.name.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
         if (!NAME.test(name)) fail(400, 'bad_name');
 
-        const contacts = trip.contacts;
+        const contacts = notify.contacts;
         if (!Array.isArray(contacts) || contacts.length < 1 || contacts.length > LIMITS.contacts) {
             fail(400, 'bad_contacts');
         }
@@ -161,17 +163,18 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
 
         // The link must be this server's viewer for this very session. Anything else would let
         // a caller put their own link into a message that the server sends.
-        const match = typeof trip.link === 'string' ? LINK.exec(trip.link) : null;
+        const match = typeof notify.link === 'string' ? LINK.exec(notify.link) : null;
         if (!match || match[1] !== config.publicUrl || hashToken(match[2]) !== viewHash) fail(400, 'bad_link');
 
-        return { name, contacts, link: trip.link };
+        return { name, contacts, link: notify.link };
     }
 
-    function openTrip(session) {
+    function openNotify(session) {
+        if (!session.notify) return null;
         try {
-            return vault.open(session.trip);
+            return vault.open(session.notify);
         } catch {
-            log.error(`Trip ${session.id} could not be opened; was VAULT_KEY changed?`);
+            log.error(`The contacts of session ${session.id} could not be opened; was VAULT_KEY changed?`);
             return null;
         }
     }
@@ -201,18 +204,29 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         if (!sealed(body.profile, LIMITS.sealedProfile)) fail(400, 'bad_profile');
 
         const time = now();
-        let status = 'alert';
-        let deadline = null;
-        let trip = null;
-        if (body.kind === 'trip') {
-            deadline = checkDeadline(body.deadline, time);
-            trip = vault.seal(checkTrip(body.trip, body.viewHash));
-            status = 'watching';
-        }
+        const sos = body.kind === 'sos';
+        const deadline = sos ? null : checkDeadline(body.deadline, time);
+        // A trip needs to know who to text. An SOS may bring the same, so that the server texts the
+        // contacts too, in case her own message never goes out (the phone taken before she pressed
+        // send, say).
+        const notify = sos && body.notify === undefined ? null : checkNotify(body.notify, body.viewHash);
 
         let id;
         try {
-            id = db.insertSession({ writeHash, viewHash: body.viewHash, kind: body.kind, status, profile: body.profile, deadline, trip, now: time });
+            id = db.transaction(() => {
+                const created = db.insertSession({
+                    writeHash,
+                    viewHash: body.viewHash,
+                    kind: body.kind,
+                    status: sos ? 'alert' : 'watching',
+                    profile: body.profile,
+                    deadline,
+                    notify: notify && vault.seal(notify),
+                    now: time,
+                });
+                if (sos && notify) enqueue(created, notify.contacts, alertMessage(notify.name, notify.link), notify.name, 'alert', time);
+                return created;
+            });
         } catch (error) {
             if (/UNIQUE/.test(error.message)) fail(409, 'conflict');
             throw error;
@@ -241,11 +255,19 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         if (session.status === 'ended') fail(409, 'ended');
         const time = now();
 
-        if (body.status === 'alert') {
+        if (body.duress === true) {
+            // Her phone now looks as if the session is over, and keeps sharing. Her contacts are
+            // told, even if they already had an SOS message, because this one says more.
+            if (db.setDuress(session.id, time)) {
+                log.warn(`Session ${session.id} was ended with the duress PIN.`);
+                const notify = openNotify(session);
+                if (notify) enqueue(session.id, notify.contacts, duressMessage(notify.name, notify.link), notify.name, 'duress', time);
+            }
+        } else if (body.status === 'alert') {
             if (db.setAlert(session.id, time)) {
                 log.warn(`Session ${session.id} raised an SOS.`);
-                const trip = session.trip && openTrip(session);
-                if (trip) enqueue(session.id, trip.contacts, alertMessage(trip.name, trip.link), trip.name, 'alert', time);
+                const notify = openNotify(session);
+                if (notify) enqueue(session.id, notify.contacts, alertMessage(notify.name, notify.link), notify.name, 'alert', time);
             }
         } else if (body.deadline !== undefined) {
             if (session.kind !== 'trip' || session.status !== 'watching') fail(409, 'not_watching');
@@ -259,11 +281,11 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
     function endSession(res, session) {
         if (session.status !== 'ended') {
             const time = now();
-            const trip = session.notified === 1 && session.trip ? openTrip(session) : null;
-            // Ending drops the locations, the trip details and any message still waiting.
+            const notify = session.notified === 1 ? openNotify(session) : null;
+            // Ending drops the locations, who to text and any message still waiting.
             db.end(session.id, time);
             // The contacts were told something was wrong, so they hear that it is over.
-            if (trip) enqueue(session.id, trip.contacts, safeMessage(trip.name), trip.name, 'safe', time);
+            if (notify) enqueue(session.id, notify.contacts, safeMessage(notify.name), notify.name, 'safe', time);
             log.info(`Session ${session.id} ended.`);
         }
         return json(res, 200, state(db.sessionById(session.id)));
@@ -289,6 +311,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         return json(res, 200, {
             kind: session.kind,
             status: session.status,
+            duress: session.duress === 1,
             deadline: session.deadline,
             createdAt: session.created_at,
             endedAt: session.ended_at,
@@ -406,7 +429,7 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             log.info(`Sent the ${message.kind} message to ${accepted} number(s).`);
             if (row.session_id === null) return;
             db.markNotified(row.session_id);
-            // The trip ended while this message was on its way: tell them that too.
+            // The session ended while this message was on its way: tell them that too.
             const session = db.sessionById(row.session_id);
             if (message.kind !== 'safe' && session?.status === 'ended') {
                 enqueue(session.id, message.to, safeMessage(message.name), message.name, 'safe', now());
@@ -431,9 +454,9 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             for (const session of db.dueTrips(time)) {
                 if (!db.markOverdue(session.id, time)) continue;
                 log.warn(`Trip ${session.id} is overdue.`);
-                const trip = openTrip(session);
-                if (trip) {
-                    enqueue(session.id, trip.contacts, overdueMessage(trip.name, session.deadline, trip.link), trip.name, 'overdue', time);
+                const notify = openNotify(session);
+                if (notify) {
+                    enqueue(session.id, notify.contacts, overdueMessage(notify.name, session.deadline, notify.link), notify.name, 'overdue', time);
                 }
             }
             for (const row of db.dueOutbox(time, 20)) await deliver(row, time);

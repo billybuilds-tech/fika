@@ -4,7 +4,7 @@ import * as SMS from 'expo-sms';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { type Place, sosMessage } from '../lib/messages';
-import { linkFor, noteSms, quickPlace, startSos } from '../lib/session';
+import { HAS_SERVER, linkFor, noteSms, quickPlace, startSos } from '../lib/session';
 import { type Active, loadProfile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { Screen, TopBar } from '../ui/Screen';
@@ -98,7 +98,7 @@ export default function Sos() {
                     </>
                 )}
                 <Text variant="bodyLarge" color={c.inkSoft} style={styles.what}>
-                    {`SMS ya SOS yenye mahali ulipo itafunguliwa kwa ${who || 'watu wako'}. Bonyeza Tuma kwenye app ya SMS. Mahali pako pataendelea kutumwa mpaka useme uko salama.`}
+                    {`SMS ya SOS yenye mahali ulipo itafunguliwa kwa ${who || 'watu wako'}. Bonyeza Tuma kwenye app ya SMS.${HAS_SERVER ? ' Fika nayo itawatumia SMS simu ikipata mtandao.' : ''} Mahali pako pataendelea kutumwa mpaka useme uko salama.`}
                 </Text>
             </View>
         </Screen>

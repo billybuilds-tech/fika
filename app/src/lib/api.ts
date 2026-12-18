@@ -6,6 +6,8 @@ export interface ServerState {
     status: Status;
     deadline: number | null;
     notified: boolean;
+    // The session was ended with the duress PIN, and the server knows.
+    duress: boolean;
     endedAt: number | null;
 }
 
@@ -51,7 +53,8 @@ async function request<T>(path: string, method: string, token: string, body?: un
     return data as T;
 }
 
-export interface TripDetails {
+// Who the server texts, and with what: needed for a trip, sent with an SOS too.
+export interface Notify {
     name: string;
     contacts: string[];
     link: string;
@@ -62,7 +65,7 @@ export interface CreateBody {
     viewHash: string;
     profile: string;
     deadline?: number;
-    trip?: TripDetails;
+    notify?: Notify;
 }
 
 export const createSession = (writeToken: string, body: CreateBody) => request<ServerState>('/api/session', 'PUT', writeToken, body);
@@ -70,6 +73,7 @@ export const sendPoints = (writeToken: string, points: string[]) =>
     request<ServerState>('/api/session/points', 'POST', writeToken, { points });
 export const readState = (writeToken: string) => request<ServerState>('/api/session', 'GET', writeToken);
 export const raiseAlert = (writeToken: string) => request<ServerState>('/api/session', 'PATCH', writeToken, { status: 'alert' });
+export const raiseDuress = (writeToken: string) => request<ServerState>('/api/session', 'PATCH', writeToken, { duress: true });
 export const moveDeadline = (writeToken: string, deadline: number) =>
     request<ServerState>('/api/session', 'PATCH', writeToken, { deadline });
 export const endSession = (writeToken: string) => request<ServerState>('/api/session', 'DELETE', writeToken);

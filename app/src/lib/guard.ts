@@ -1,7 +1,9 @@
 import { lockoutMs, pinMatches } from './pin';
-import { loadFailures, loadPin, saveFailures } from './storage';
+import { loadDuressPin, loadFailures, loadPin, saveFailures } from './storage';
 
-export type PinCheck = { ok: true } | { ok: false; waitMs: number };
+// duress: the PIN typed was her duress PIN, not her own. Only the screen that ends a session
+// acts on it; everywhere else it counts as wrong.
+export type PinCheck = { ok: true; duress: boolean } | { ok: false; waitMs: number };
 
 // "sekunde 30" or "dakika 4", for the wait after wrong tries.
 export function waitWords(ms: number): string {
@@ -26,7 +28,13 @@ export async function checkPin(pin: string, now = Date.now()): Promise<PinCheck>
 
     if (await pinMatches(pin, record)) {
         await saveFailures({ count: 0, last: 0 });
-        return { ok: true };
+        return { ok: true, duress: false };
+    }
+    const duress = await loadDuressPin();
+    if (duress && (await pinMatches(pin, duress))) {
+        // Counted as a right PIN, so no wait follows that someone watching could notice.
+        await saveFailures({ count: 0, last: 0 });
+        return { ok: true, duress: true };
     }
     const next = { count: failures.count + 1, last: now };
     await saveFailures(next);

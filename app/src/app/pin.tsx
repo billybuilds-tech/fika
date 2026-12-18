@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import * as SMS from 'expo-sms';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { explain, type Problem } from '../lib/errors';
 import { checkPin, pinWait, waitWords } from '../lib/guard';
 import { clock, safeMessage } from '../lib/messages';
-import { extendTrip, finish, pendingEnds, stopTracking, sync } from '../lib/session';
+import { extendTrip, finish, finishUnderDuress, pendingEnds, stopTracking, sync } from '../lib/session';
 import { type Active, forgetEverything, loadActive, loadProfile, type Profile } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
@@ -32,6 +32,8 @@ export default function Pin() {
     const [phase, setPhase] = useState<Phase>('pin');
     const [problem, setProblem] = useState<Problem | null>(null);
     const [until, setUntil] = useState(0);
+    // The duress PIN was typed. Nothing on this screen may look different because of it.
+    const duress = useRef(false);
     const now = useNow(1000, until > 0);
     const waiting = until > now;
 
@@ -60,9 +62,10 @@ export default function Pin() {
         setPhase('working');
         const result = await checkPin(pin).catch(() => ({ ok: false as const, waitMs: 0 }));
         setPin('');
-        if (!result.ok) {
+        // The duress PIN only means something when ending a session. Anywhere else it is wrong.
+        if (!result.ok || (result.duress && action !== 'finish')) {
             setPhase('pin');
-            if (result.waitMs > 0) {
+            if (!result.ok && result.waitMs > 0) {
                 setUntil(Date.now() + result.waitMs);
                 setError(null);
             } else {
@@ -70,6 +73,7 @@ export default function Pin() {
             }
             return;
         }
+        duress.current = result.duress;
         await run();
     }
 
@@ -79,16 +83,30 @@ export default function Pin() {
         setProblem(null);
         try {
             if (action === 'finish') {
-                const texted = !!(await loadActive())?.smsAt;
-                await finish();
-                if (texted) setPhase('tell');
+                const current = await loadActive();
+                // She is offered to text "I am safe" herself when her own SOS message went out,
+                // unless the server is about to send that news.
+                let serverTells: boolean;
+                if (duress.current) {
+                    await finishUnderDuress().catch(() => {});
+                    serverTells = !!current?.notified;
+                } else {
+                    serverTells = (await finish()) && !!current?.notified;
+                }
+                if (current?.smsAt && !serverTells) setPhase('tell');
                 else router.back();
             } else if (action === 'extend') {
                 await extendTrip(EXTEND_MINUTES);
                 router.back();
             } else {
-                if (await loadActive()) {
-                    setProblem({ title: 'Maliza SOS au safari kwanza', body: 'Data haiwezi kufutwa wakati mahali pako panatumwa.' });
+                const running = await loadActive();
+                if (running) {
+                    // A session hidden by the duress PIN must not show itself here.
+                    setProblem(
+                        running.hidden
+                            ? { title: 'Imeshindikana kufuta data', body: 'Jaribu tena baadaye.' }
+                            : { title: 'Maliza SOS au safari kwanza', body: 'Data haiwezi kufutwa wakati mahali pako panatumwa.' }
+                    );
                     setPhase('failed');
                     return;
                 }

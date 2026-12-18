@@ -1,4 +1,4 @@
-// Text messages the server sends for a trip. Only characters from the GSM 03.38 alphabet are
+// Text messages the server sends to her contacts. Only characters from the GSM 03.38 alphabet are
 // used, so a message costs 153 characters per part instead of 67.
 
 const clock = new Intl.DateTimeFormat('en-GB', {
@@ -24,6 +24,15 @@ export function overdueMessage(name, deadline, link) {
 
 export function alertMessage(name, link) {
     return `Fika: ${name} amebonyeza SOS na anahitaji msaada sasa. Angalia alipo: ${link} Kama yuko hatarini, piga 112.`;
+}
+
+// She stopped the alert with her duress PIN. Her phone shows it as over; it is not, and anything
+// she says now may be said under pressure.
+export function duressMessage(name, link) {
+    return (
+        `Fika: ${name} amezima tahadhari kwa PIN ya hatari, kwa hiyo huenda amelazimishwa. ` +
+        `Bado unaweza kuona alipo: ${link} Usiamini ujumbe kwamba yuko salama kabla ya kuongea naye. Piga 112.`
+    );
 }
 
 export function safeMessage(name) {

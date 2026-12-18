@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { checkPin, pinWait, waitWords } from '../lib/guard';
-import { makePinRecord, pinProblem } from '../lib/pin';
-import { savePin } from '../lib/storage';
+import { makePinRecord, pinMatches, pinProblem } from '../lib/pin';
+import { loadDuressPin, savePin } from '../lib/storage';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 import { PinField } from '../ui/PinField';
@@ -36,13 +36,18 @@ export default function ChangePin() {
             const result = await checkPin(value).catch(() => ({ ok: false as const, waitMs: 0 }));
             setBusy(false);
             setValue('');
-            if (result.ok) setStep('new');
-            else if (result.waitMs > 0) setUntil(Date.now() + result.waitMs);
+            if (result.ok && !result.duress) setStep('new');
+            else if (!result.ok && result.waitMs > 0) setUntil(Date.now() + result.waitMs);
             else setError('PIN si sahihi. Jaribu tena.');
         } else if (step === 'new') {
             const problem = pinProblem(value);
             if (problem) {
                 setError(problem);
+                return;
+            }
+            const duress = await loadDuressPin();
+            if (duress && (await pinMatches(value, duress))) {
+                setError('Hii ni PIN yako ya hatari. Chagua nyingine.');
                 return;
             }
             setFresh(value);
