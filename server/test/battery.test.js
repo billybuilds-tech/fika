@@ -64,7 +64,8 @@ describe('a low battery on a trip', () => {
         await s.tick();
         assert.equal(s.sent.length, 1);
         assert.match(s.sent[0].message, /huenda ikazima akiwa safarini/);
-        assert.match(s.sent[0].message, /kabla ya saa 12:30/);
+        assert.match(s.sent[0].message, /Muda wa safari ukiisha kabla hajathibitisha/);
+        assert.doesNotMatch(s.sent[0].message, /12:30/);
 
         // Her phone reads notified as "your contacts were texted about the SOS".
         const state = await read(phone);
@@ -96,7 +97,7 @@ describe('a low battery on a trip', () => {
         await patch(phone, { lowBattery: true });
         await s.tick();
         assert.match(s.sent[0].message, /Asha Mussa's phone battery is low and may die during their trip/);
-        assert.match(s.sent[0].message, /by 12:30/);
+        assert.match(s.sent[0].message, /trip time runs out before they confirm/);
     });
 
     test('after the deadline passed, warns as during an alert', async () => {

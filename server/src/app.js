@@ -293,8 +293,8 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
                 log.info(`Session ${session.id} reported a low battery.`);
                 const notify = openNotify(session);
                 if (notify) {
-                    const deadline = session.status === 'watching' ? session.deadline : null;
-                    enqueue(session.id, notify.contacts, batteryMessage(notify.name, notify.link, deadline, notify.lang), notify.name, 'battery', time, notify.lang);
+                    const trip = session.status === 'watching';
+                    enqueue(session.id, notify.contacts, batteryMessage(notify.name, notify.link, trip, notify.lang), notify.name, 'battery', time, notify.lang);
                 }
             }
         } else if (body.deadline !== undefined) {

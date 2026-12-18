@@ -15,8 +15,8 @@ describe('text messages', () => {
                 overdueMessage('Asha Mussa', deadline, link, lang),
                 alertMessage('Asha Mussa', link, lang),
                 duressMessage('Asha Mussa', link, lang),
-                batteryMessage('Asha Mussa', link, deadline, lang),
-                batteryMessage('Asha Mussa', link, null, lang),
+                batteryMessage('Asha Mussa', link, true, lang),
+                batteryMessage('Asha Mussa', link, false, lang),
                 safeMessage('Asha Mussa', lang),
             ];
             for (const text of texts) {
@@ -29,8 +29,14 @@ describe('text messages', () => {
     test('give the deadline in Tanzanian time', () => {
         assert.match(overdueMessage('Asha', deadline, link, 'sw'), /saa 14:05/);
         assert.match(overdueMessage('Asha', deadline, link, 'en'), /by 14:05/);
-        assert.match(batteryMessage('Asha', link, deadline, 'sw'), /saa 14:05/);
-        assert.match(batteryMessage('Asha', link, deadline, 'en'), /by 14:05/);
+    });
+
+    test('name no time in the low-battery text, since she can still add time to the trip', () => {
+        for (const lang of LANGS) {
+            for (const trip of [true, false]) assert.doesNotMatch(batteryMessage('Asha', link, trip, lang), /\d:\d\d/);
+        }
+        assert.match(batteryMessage('Asha', link, true, 'sw'), /Muda wa safari ukiisha/);
+        assert.match(batteryMessage('Asha', link, true, 'en'), /trip time runs out/);
     });
 
     test('fall back to Swahili', () => {

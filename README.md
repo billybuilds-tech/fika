@@ -46,9 +46,9 @@ the server, so they are told even if her phone was taken, switched off or ran ou
 add 15 minutes, or turn the trip into an SOS, which has the server text them at once.
 
 If her battery drops to 10% with no charger in during a trip or an SOS, the server texts her contacts
-once that the phone may die. On a trip the message gives the deadline, so they know they will still
-hear from Fika if she does not confirm by then. During an alert it says the map will show the last
-place the phone sent.
+once that the phone may die. On a trip the message says Fika will still text them if her trip time
+runs out before she confirms. It names no clock time, because she can still add time to the trip.
+During an alert it says the map will show the last place the phone sent.
 
 ### Nimeona
 

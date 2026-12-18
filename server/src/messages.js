@@ -54,18 +54,19 @@ export function duressMessage(name, link, lang = 'sw') {
 // Her phone is about to die. On a trip still running (deadline given) they learn that the
 // server will text them at the deadline even if the phone is dead; during an alert, that the map
 // keeps the last place it got.
-export function batteryMessage(name, link, deadline, lang = 'sw') {
-    if (deadline !== null) {
-        const time = formatClock(deadline);
+// On a trip the text names no clock time: she can still add time to the trip after it goes out,
+// and nobody would tell her contacts the new one.
+export function batteryMessage(name, link, trip, lang = 'sw') {
+    if (trip) {
         if (lang === 'en') {
             return (
                 `Fika: ${name}'s phone battery is low and may die during their trip. ` +
-                `If they do not confirm arriving safely by ${time}, Fika will text you. See where they are: ${link}`
+                `If their trip time runs out before they confirm arriving safely, Fika will text you. See where they are: ${link}`
             );
         }
         return (
             `Fika: Chaji ya simu ya ${name} iko chini na huenda ikazima akiwa safarini. ` +
-            `Asipothibitisha kuwa amefika salama kabla ya saa ${time}, Fika itawatumia SMS. Angalia alipo: ${link}`
+            `Muda wa safari ukiisha kabla hajathibitisha kuwa amefika salama, Fika itawatumia SMS. Angalia alipo: ${link}`
         );
     }
     if (lang === 'en') {
