@@ -156,6 +156,19 @@ export function sessionLines(a: Active, facts: SessionFacts): Line[] {
         );
     }
 
+    // Only said when the server texts her contacts: without it, nobody is told.
+    if (a.lowBattery && a.synced && (trip || a.notifies)) {
+        lines.push({
+            key: 'battery',
+            mark: a.batteryTold ? 'done' : 'pending',
+            time: null,
+            text: a.batteryTold
+                ? t('Watu wako wameambiwa kuwa chaji iko chini', 'Your contacts were told your battery is low')
+                : t('Watu wako wanaambiwa kuwa chaji iko chini', 'Your contacts are being told your battery is low'),
+            detail: t('Weka simu kwenye chaji ukiweza.', 'Plug the phone in if you can.'),
+        });
+    }
+
     if (facts.tracking === 'none') {
         lines.push({
             key: 'place',

@@ -1,7 +1,19 @@
 import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
-import { ApiError, createSession, endSession, moveDeadline, type Notify, raiseAlert, raiseDuress, readState, sendPoints, type ServerState } from './api';
+import {
+    ApiError,
+    createSession,
+    endSession,
+    moveDeadline,
+    type Notify,
+    raiseAlert,
+    raiseDuress,
+    readState,
+    reportLowBattery,
+    sendPoints,
+    type ServerState,
+} from './api';
 import { API_URL } from './config';
 import { hashToken, keyBytes, newSecrets, openSealed, seal, viewerLink, type Secrets } from './crypto';
 import { prepareCallChannels } from './fakecall';
@@ -86,6 +98,7 @@ const fromServer = (state: ServerState, secrets: Secrets): Partial<Active> => ({
     deadline: state.deadline,
     notified: state.notified,
     ...(Array.isArray(state.acks) ? { acks: openAcks(secrets, state.acks) } : {}),
+    ...(typeof state.batteryTold === 'boolean' ? { batteryTold: state.batteryTold } : {}),
 });
 
 // Every change to the running session goes through here. It reads the stored session again
@@ -216,6 +229,17 @@ export async function quickPlace(): Promise<Place | null> {
     return null;
 }
 
+// At or under this level, with no charger, her contacts are told the phone may die.
+export const LOW_BATTERY = 0.1;
+const PLUGGED = [Battery.BatteryState.CHARGING, Battery.BatteryState.FULL, Battery.BatteryState.NOT_CHARGING];
+
+// The state is read only near empty, which is rare. An unknown state counts as on battery.
+export async function batteryRunningOut(level: number): Promise<boolean> {
+    if (level < 0 || level > LOW_BATTERY) return false;
+    const state = await Battery.getBatteryStateAsync().catch(() => Battery.BatteryState.UNKNOWN);
+    return !PLUGGED.includes(state);
+}
+
 const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
 
 // Called by the background task and by the foreground watcher with new locations.
@@ -239,8 +263,12 @@ export async function onLocations(locations: Location.LocationObject[]) {
         )
     );
     const accuracy = locations[locations.length - 1].coords.accuracy;
+    const low = !active.lowBattery && (await batteryRunningOut(battery));
     // The session may have ended while the points were sealed; then they are dropped.
-    const still = await patch(token, () => ({ lastAccuracy: accuracy === null ? null : Math.round(accuracy) }));
+    const still = await patch(token, () => ({
+        lastAccuracy: accuracy === null ? null : Math.round(accuracy),
+        ...(low ? { lowBattery: true } : {}),
+    }));
     if (!still) return;
     await saveQueue(token, [...(await loadQueue(token)), ...sealed]);
     await sync();
@@ -528,6 +556,12 @@ async function runSync(): Promise<Active | null> {
         try {
             if (latest?.duress && !state.duress) state = await raiseDuress(token);
             else if (latest?.status === 'alert' && state.status !== 'alert') state = await raiseAlert(token);
+        } catch {
+            // Next sync.
+        }
+        // A server older than the warning says nothing about it, and is not asked.
+        try {
+            if (latest?.lowBattery && state.lowBattery === false) state = await reportLowBattery(token);
         } catch {
             // Next sync.
         }

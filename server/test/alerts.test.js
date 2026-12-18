@@ -75,6 +75,8 @@ describe('the duress PIN', () => {
             deadline: s.clock.now + 30 * MINUTE,
             notified: false,
             duress: true,
+            lowBattery: false,
+            batteryTold: false,
             endedAt: null,
             acks: [],
         });

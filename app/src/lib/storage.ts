@@ -50,6 +50,10 @@ export interface Active {
     // The language of the server's texts and the contacts' page, fixed when the session starts.
     // A sync can run with no screen open, before the saved language has been read.
     lang?: Lang;
+    // The battery ran low while it was running. Sent to the server until it confirms, once.
+    lowBattery?: boolean;
+    // The server has texted her contacts that the phone may die.
+    batteryTold?: boolean;
 }
 
 export interface Ack {

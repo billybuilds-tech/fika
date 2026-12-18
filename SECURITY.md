@@ -49,6 +49,7 @@ the two sides on the same format.
 | "Nimeona" from contacts, at most 50, each with the name they typed, if any | Encrypted with the session key | As soon as she ends, when a trip that ran out becomes an SOS, or when the duress PIN is used |
 | Who to text: her name, up to five numbers, the link, the language of the texts | Encrypted with `VAULT_KEY` | When she ends |
 | Whether she used the duress PIN | Plain | With the session |
+| When her phone said its battery was low, and whether her contacts were texted about it | Plain | With the session |
 | Text messages waiting to go out | Encrypted with `VAULT_KEY` | When sent, or when the session ends |
 | Texts sent per number per day | HMAC of the number, keyed from `VAULT_KEY` | After two days |
 
@@ -66,6 +67,7 @@ way to text anyone at all:
 - Her name may contain only letters, spaces, apostrophes and hyphens, up to 40 characters, so a caller
   cannot put a link or a phone number into a message that goes out under the service's name.
 - The link has to be this server's page for this same session.
+- A low battery gets one message per session, however often the phone reports it.
 - All sessions together get at most `SMS_DAILY_LIMIT` messages a day (100 by default), and any one number
   at most 10. Messages over the daily limit wait for the next day.
 

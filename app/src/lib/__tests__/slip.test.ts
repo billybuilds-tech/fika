@@ -134,3 +134,18 @@ describe('in English', () => {
         expect(trip.find((l) => l.key === 'server-sms')?.text).toBe('If you do not confirm, your 1 contact gets a text');
     });
 });
+
+describe('the low battery line', () => {
+    it('says the contacts are being told, then that they were', () => {
+        const trip: Active = { ...base, kind: 'trip', status: 'watching', deadline: base.startedAt + 3_600_000, lowBattery: true };
+        expect(sessionLines(trip, facts).find((l) => l.key === 'battery')).toMatchObject({ mark: 'pending', text: 'Watu wako wanaambiwa kuwa chaji iko chini' });
+        expect(sessionLines({ ...trip, batteryTold: true }, facts).find((l) => l.key === 'battery')).toMatchObject({ mark: 'done', text: 'Watu wako wameambiwa kuwa chaji iko chini' });
+    });
+
+    it('is left out when the server texts no one, or has not heard of the session', () => {
+        const sos: Active = { ...base, lowBattery: true };
+        expect(sessionLines({ ...sos, notifies: false }, facts).find((l) => l.key === 'battery')).toBeUndefined();
+        expect(sessionLines({ ...sos, notifies: true, synced: false }, facts).find((l) => l.key === 'battery')).toBeUndefined();
+        expect(sessionLines({ ...sos, notifies: true }, facts).find((l) => l.key === 'battery')).toBeDefined();
+    });
+});

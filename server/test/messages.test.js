@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { alertMessage, duressMessage, LANGS, overdueMessage, safeMessage } from '../src/messages.js';
+import { alertMessage, batteryMessage, duressMessage, LANGS, overdueMessage, safeMessage } from '../src/messages.js';
 
 // GSM 03.38, the basic set. One character outside it and the whole message is sent as UCS-2,
 // at 67 characters a part instead of 153.
@@ -15,6 +15,8 @@ describe('text messages', () => {
                 overdueMessage('Asha Mussa', deadline, link, lang),
                 alertMessage('Asha Mussa', link, lang),
                 duressMessage('Asha Mussa', link, lang),
+                batteryMessage('Asha Mussa', link, deadline, lang),
+                batteryMessage('Asha Mussa', link, null, lang),
                 safeMessage('Asha Mussa', lang),
             ];
             for (const text of texts) {
@@ -27,6 +29,8 @@ describe('text messages', () => {
     test('give the deadline in Tanzanian time', () => {
         assert.match(overdueMessage('Asha', deadline, link, 'sw'), /saa 14:05/);
         assert.match(overdueMessage('Asha', deadline, link, 'en'), /by 14:05/);
+        assert.match(batteryMessage('Asha', link, deadline, 'sw'), /saa 14:05/);
+        assert.match(batteryMessage('Asha', link, deadline, 'en'), /by 14:05/);
     });
 
     test('fall back to Swahili', () => {

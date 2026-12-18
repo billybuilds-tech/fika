@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { hashToken, viewTokenFor } from './crypto.js';
 import { clientAddress, createRateLimiter } from './limits.js';
-import { alertMessage, duressMessage, LANGS, overdueMessage, safeMessage, tanzaniaDay } from './messages.js';
+import { alertMessage, batteryMessage, duressMessage, LANGS, overdueMessage, safeMessage, tanzaniaDay } from './messages.js';
 import { loadStatics } from './statics.js';
 
 const MINUTE = 60_000;
@@ -141,6 +141,8 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
         deadline: s.deadline,
         notified: s.notified === 1,
         duress: s.duress === 1,
+        lowBattery: s.low_battery_at !== null,
+        batteryTold: s.battery_told === 1,
         endedAt: s.ended_at,
         acks: db.acks(s.id),
     });
@@ -285,6 +287,16 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
                     enqueue(session.id, notify.contacts, alertMessage(notify.name, notify.link, notify.lang), notify.name, 'alert', time, notify.lang);
                 }
             }
+        } else if (body.lowBattery === true) {
+            // Sent by her phone once, when its battery is nearly empty and it is not charging.
+            if (db.setLowBattery(session.id, time)) {
+                log.info(`Session ${session.id} reported a low battery.`);
+                const notify = openNotify(session);
+                if (notify) {
+                    const deadline = session.status === 'watching' ? session.deadline : null;
+                    enqueue(session.id, notify.contacts, batteryMessage(notify.name, notify.link, deadline, notify.lang), notify.name, 'battery', time, notify.lang);
+                }
+            }
         } else if (body.deadline !== undefined) {
             if (session.kind !== 'trip' || session.status !== 'watching') fail(409, 'not_watching');
             db.setDeadline(session.id, checkDeadline(body.deadline, time), time);
@@ -297,10 +309,12 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
     function endSession(res, session) {
         if (session.status !== 'ended') {
             const time = now();
-            const notify = session.notified === 1 ? openNotify(session) : null;
+            const told = session.notified === 1 || session.battery_told === 1;
+            const notify = told ? openNotify(session) : null;
             // Ending drops the locations, who to text and any message still waiting.
             db.end(session.id, time);
-            // The contacts were told something was wrong, so they hear that it is over.
+            // The contacts were told something was wrong, or that her phone might die, so they
+            // hear that it is over.
             if (notify) enqueue(session.id, notify.contacts, safeMessage(notify.name, notify.lang), notify.name, 'safe', time, notify.lang);
             log.info(`Session ${session.id} ended.`);
         }
@@ -467,7 +481,10 @@ export function createApp({ config, db, sms, vault, now = Date.now, log = consol
             for (const number of to) db.countNumber(day, vault.tag(number));
             log.info(`Sent the ${message.kind} message to ${accepted} number(s).`);
             if (row.session_id === null) return;
-            db.markNotified(row.session_id);
+            // Her phone reads notified as "your contacts were texted about the SOS", so a battery
+            // warning sets a flag of its own.
+            if (message.kind === 'battery') db.markBatteryTold(row.session_id);
+            else db.markNotified(row.session_id);
             // The session ended while this message was on its way: tell them that too.
             const session = db.sessionById(row.session_id);
             if (message.kind !== 'safe' && session?.status === 'ended') {

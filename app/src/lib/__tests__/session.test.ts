@@ -17,7 +17,11 @@ jest.mock('expo-secure-store', () => {
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
-jest.mock('expo-battery', () => ({ getBatteryLevelAsync: async () => 0.5 }));
+jest.mock('expo-battery', () => ({
+    BatteryState: { UNKNOWN: 0, UNPLUGGED: 1, CHARGING: 2, FULL: 3, NOT_CHARGING: 4 },
+    getBatteryLevelAsync: jest.fn(async () => 0.5),
+    getBatteryStateAsync: jest.fn(async () => 1),
+}));
 
 jest.mock('expo-location', () => ({
     Accuracy: { Balanced: 3, High: 4 },
@@ -51,6 +55,7 @@ jest.mock('../api', () => {
         readState: jest.fn(),
         raiseAlert: jest.fn(),
         raiseDuress: jest.fn(),
+        reportLowBattery: jest.fn(),
         moveDeadline: jest.fn(),
         endSession: jest.fn(),
     };
@@ -58,6 +63,7 @@ jest.mock('../api', () => {
 
 import { gcm } from '@noble/ciphers/aes.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
@@ -72,6 +78,8 @@ import { finish, finishUnderDuress, onLocations, resumeTracking, startSos, start
 import { loadActive, loadFinished, loadPendingEnds, loadQueue, saveDuressPin, savePendingEnds, savePin, saveProfile, saveQueue } from '../storage';
 
 const mocked = api as jest.Mocked<typeof api>;
+const level = Battery.getBatteryLevelAsync as jest.Mock;
+const charging = Battery.getBatteryStateAsync as jest.Mock;
 const offline = () => Promise.reject(new ApiError(0, 'offline'));
 const state = (s: Partial<ServerState> = {}): ServerState => ({ kind: 'sos', status: 'alert', deadline: null, notified: false, duress: false, endedAt: null, ...s });
 
@@ -89,6 +97,9 @@ beforeEach(async () => {
     mocked.endSession.mockImplementation(offline);
     mocked.raiseAlert.mockImplementation(offline);
     mocked.raiseDuress.mockImplementation(offline);
+    mocked.reportLowBattery.mockImplementation(offline);
+    level.mockResolvedValue(0.5);
+    charging.mockResolvedValue(Battery.BatteryState.UNPLUGGED);
 });
 
 describe('ending a session', () => {
@@ -489,5 +500,68 @@ describe('the duress PIN', () => {
         await finishUnderDuress();
         const back = await startTrip(asha, 30);
         expect(back).toMatchObject({ hidden: false, status: 'alert' });
+    });
+});
+
+describe('a low battery', () => {
+    it('is noted once and sent to the server until it confirms', async () => {
+        mocked.createSession.mockResolvedValue(state({ lowBattery: false }));
+        mocked.sendPoints.mockResolvedValue(state({ lowBattery: false }));
+        const sos = await startSos();
+        await sync();
+
+        level.mockResolvedValue(0.08);
+        await onLocations([fix(-6.8)]);
+        expect((await loadActive())?.lowBattery).toBe(true);
+        expect(mocked.reportLowBattery).toHaveBeenCalledTimes(1);
+
+        // Offline the first time; the next sync tries again and reads that the text went out.
+        mocked.readState.mockResolvedValue(state({ lowBattery: false }));
+        mocked.reportLowBattery.mockResolvedValueOnce(state({ lowBattery: true, batteryTold: true }));
+        await sync();
+        expect(mocked.reportLowBattery).toHaveBeenLastCalledWith(sos.secrets.writeToken);
+        expect((await loadActive())?.batteryTold).toBe(true);
+
+        mocked.sendPoints.mockResolvedValue(state({ lowBattery: true, batteryTold: true }));
+        mocked.readState.mockResolvedValue(state({ lowBattery: true, batteryTold: true }));
+        await onLocations([fix(-6.8)]);
+        await sync();
+        expect(mocked.reportLowBattery).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not noted above 10% or with a charger in', async () => {
+        await startSos();
+        level.mockResolvedValue(0.11);
+        await onLocations([fix(-6.8)]);
+        expect(charging).not.toHaveBeenCalled();
+
+        level.mockResolvedValue(0.05);
+        for (const plugged of [Battery.BatteryState.CHARGING, Battery.BatteryState.FULL, Battery.BatteryState.NOT_CHARGING]) {
+            charging.mockResolvedValueOnce(plugged);
+            await onLocations([fix(-6.8)]);
+        }
+        expect((await loadActive())?.lowBattery).toBeUndefined();
+
+        level.mockResolvedValue(-1);
+        await onLocations([fix(-6.8)]);
+        expect((await loadActive())?.lowBattery).toBeUndefined();
+    });
+
+    it('counts a battery state the phone cannot read as no charger', async () => {
+        await startSos();
+        level.mockResolvedValue(0.1);
+        charging.mockRejectedValueOnce(new Error('no battery service'));
+        await onLocations([fix(-6.8)]);
+        expect((await loadActive())?.lowBattery).toBe(true);
+    });
+
+    it('is not sent to a server older than the warning', async () => {
+        mocked.createSession.mockResolvedValue(state());
+        mocked.sendPoints.mockResolvedValue(state());
+        await startSos();
+        level.mockResolvedValue(0.05);
+        await onLocations([fix(-6.8)]);
+        expect((await loadActive())?.lowBattery).toBe(true);
+        expect(mocked.reportLowBattery).not.toHaveBeenCalled();
     });
 });

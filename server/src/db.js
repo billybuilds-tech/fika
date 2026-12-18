@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     notified INTEGER NOT NULL DEFAULT 0,
     -- She ended the session with her duress PIN: her phone shows it as over, but it is not.
     duress INTEGER NOT NULL DEFAULT 0,
+    -- Her phone said its battery was nearly empty, and when the contacts got a text about it.
+    -- Kept apart from notified, which means they were told something is wrong.
+    low_battery_at INTEGER,
+    battery_told INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     last_point_at INTEGER,
@@ -71,7 +75,7 @@ CREATE TABLE IF NOT EXISTS sms_numbers (
 `;
 
 // Databases made by an earlier version are brought up to this one. user_version counts the steps.
-const VERSION = 1;
+const VERSION = 2;
 
 function migrate(db) {
     if (db.prepare('PRAGMA user_version').get().user_version >= VERSION) return;
@@ -81,6 +85,9 @@ function migrate(db) {
         // 1: trip details became "who to text", for an SOS as well as a trip; duress was added.
         if (columns.includes('trip')) db.exec('ALTER TABLE sessions RENAME COLUMN trip TO notify');
         if (!columns.includes('duress')) db.exec('ALTER TABLE sessions ADD COLUMN duress INTEGER NOT NULL DEFAULT 0');
+        // 2: the low battery warning.
+        if (!columns.includes('low_battery_at')) db.exec('ALTER TABLE sessions ADD COLUMN low_battery_at INTEGER');
+        if (!columns.includes('battery_told')) db.exec('ALTER TABLE sessions ADD COLUMN battery_told INTEGER NOT NULL DEFAULT 0');
         db.exec(`PRAGMA user_version = ${VERSION}`);
         db.exec('COMMIT');
     } catch (error) {
@@ -113,6 +120,7 @@ export function openDatabase(path) {
         setDeadline: sql("UPDATE sessions SET deadline = ?, updated_at = ? WHERE id = ? AND status = 'watching'"),
         setAlert: sql("UPDATE sessions SET status = 'alert', updated_at = ? WHERE id = ? AND status IN ('watching', 'overdue')"),
         setDuress: sql("UPDATE sessions SET status = 'alert', duress = 1, updated_at = ? WHERE id = ? AND status <> 'ended' AND duress = 0"),
+        setLowBattery: sql("UPDATE sessions SET low_battery_at = ?, updated_at = ? WHERE id = ? AND status <> 'ended' AND low_battery_at IS NULL"),
         due: sql("SELECT * FROM sessions WHERE status = 'watching' AND deadline <= ? ORDER BY deadline LIMIT 50"),
         markOverdue: sql("UPDATE sessions SET status = 'overdue', updated_at = ? WHERE id = ? AND status = 'watching'"),
         end: sql(`UPDATE sessions SET status = 'ended', notify = NULL, ended_at = ?, updated_at = ?
@@ -123,6 +131,7 @@ export function openDatabase(path) {
         countAcks: sql('SELECT COUNT(*) AS n FROM acks WHERE session_id = ?'),
         dropAcks: sql('DELETE FROM acks WHERE session_id = ?'),
         notified: sql('UPDATE sessions SET notified = 1 WHERE id = ?'),
+        batteryTold: sql('UPDATE sessions SET battery_told = 1 WHERE id = ?'),
         enqueue: sql('INSERT INTO outbox (session_id, payload, recipients, next_at, created_at) VALUES (?, ?, ?, ?, ?)'),
         cancelOutbox: sql('DELETE FROM outbox WHERE session_id = ?'),
         dueOutbox: sql('SELECT * FROM outbox WHERE next_at <= ? ORDER BY id LIMIT ?'),
@@ -186,6 +195,8 @@ export function openDatabase(path) {
             if (changed) q.dropAcks.run(id);
             return changed;
         }),
+        // Once per session. Returns whether this call was the first.
+        setLowBattery: (id, now) => q.setLowBattery.run(now, now, id).changes === 1,
         dueTrips: (now) => q.due.all(now),
         markOverdue: (id, now) => q.markOverdue.run(now, id).changes === 1,
         end(id, now) {
@@ -209,6 +220,7 @@ export function openDatabase(path) {
         },
         acks: (sessionId) => q.acks.all(sessionId).map((a) => ({ at: a.received_at, body: a.body })),
         markNotified: (id) => q.notified.run(id),
+        markBatteryTold: (id) => q.batteryTold.run(id),
         enqueue: (sessionId, payload, recipients, now) => q.enqueue.run(sessionId, payload, recipients, now, now),
         dueOutbox: (now, limit) => q.dueOutbox.all(now, limit),
         outboxById: (id) => q.outboxById.get(id),

@@ -41,6 +41,11 @@ confirmed by then, the server texts her contacts a link to her last locations. T
 the server, so they are told even if her phone was taken, switched off or ran out of battery. She can
 add 15 minutes, or turn the trip into an SOS, which has the server text them at once.
 
+If her battery drops to 10% with no charger in during a trip or an SOS, the server texts her contacts
+once that the phone may die. On a trip the message gives the deadline, so they know they will still
+hear from Fika if she does not confirm by then. During an alert it says the map will show the last
+place the phone sent.
+
 ### Nimeona
 
 During an SOS, or once a trip has run out, a contact can press *Nimeona, ninashughulikia* ("I have

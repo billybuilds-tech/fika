@@ -12,6 +12,10 @@ export interface ServerState {
     // Contacts who pressed "Nimeona" on the page, sealed with the session key. Missing from a
     // server older than the feature.
     acks?: { at: number; body: string }[];
+    // The server has heard that her battery is low, and has texted her contacts about it. Both
+    // missing from a server older than the feature.
+    lowBattery?: boolean;
+    batteryTold?: boolean;
 }
 
 export class ApiError extends Error {
@@ -79,6 +83,7 @@ export const sendPoints = (writeToken: string, points: string[]) =>
 export const readState = (writeToken: string) => request<ServerState>('/api/session', 'GET', writeToken);
 export const raiseAlert = (writeToken: string) => request<ServerState>('/api/session', 'PATCH', writeToken, { status: 'alert' });
 export const raiseDuress = (writeToken: string) => request<ServerState>('/api/session', 'PATCH', writeToken, { duress: true });
+export const reportLowBattery = (writeToken: string) => request<ServerState>('/api/session', 'PATCH', writeToken, { lowBattery: true });
 export const moveDeadline = (writeToken: string, deadline: number) =>
     request<ServerState>('/api/session', 'PATCH', writeToken, { deadline });
 export const endSession = (writeToken: string) => request<ServerState>('/api/session', 'DELETE', writeToken);

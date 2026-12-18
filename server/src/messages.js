@@ -51,6 +51,29 @@ export function duressMessage(name, link, lang = 'sw') {
     );
 }
 
+// Her phone is about to die. On a trip still running (deadline given) they learn that the
+// server will text them at the deadline even if the phone is dead; during an alert, that the map
+// keeps the last place it got.
+export function batteryMessage(name, link, deadline, lang = 'sw') {
+    if (deadline !== null) {
+        const time = formatClock(deadline);
+        if (lang === 'en') {
+            return (
+                `Fika: ${name}'s phone battery is low and may die during their trip. ` +
+                `If they do not confirm arriving safely by ${time}, Fika will text you. See where they are: ${link}`
+            );
+        }
+        return (
+            `Fika: Chaji ya simu ya ${name} iko chini na huenda ikazima akiwa safarini. ` +
+            `Asipothibitisha kuwa amefika salama kabla ya saa ${time}, Fika itawatumia SMS. Angalia alipo: ${link}`
+        );
+    }
+    if (lang === 'en') {
+        return `Fika: ${name}'s phone battery is low and may die soon. The map will show the last place the phone sent: ${link} If they are in danger, call 112.`;
+    }
+    return `Fika: Chaji ya simu ya ${name} iko chini na huenda ikazima. Ramani itaonyesha mahali pa mwisho simu ilipotuma: ${link} Kama yuko hatarini, piga 112.`;
+}
+
 export function safeMessage(name, lang = 'sw') {
     if (lang === 'en') return `Fika: ${name} has confirmed they are safe. Thank you for looking out for them.`;
     return `Fika: ${name} amethibitisha kuwa yuko salama. Asante kwa kumfuatilia.`;
