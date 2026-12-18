@@ -50,6 +50,12 @@
       ],
       "./plugins/sos-shortcut.js"
     ],
-    "scheme": "fika"
+    "scheme": "fika",
+    "extra": {
+      "eas": {
+        "projectId": "280c64f4-74b6-41f3-8ba0-cce6975e5054"
+      }
+    },
+    "owner": "billybuilds-tech"
   }
 }
